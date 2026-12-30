@@ -217,78 +217,108 @@ function detectTurkish(s){return /[çğıöşüİ]/i.test(s)||Object.keys(dictio
 function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2100)}
 function renderResult(entry,query){
  const target=entry.word;
- // In Turkish-to-English searches, pronounce the English translation, not the Turkish query.
  const pronunciationTarget=entry.pronunciationWord||entry.word;
- const examples=entry.examples.map(([en,tr])=>{
-   const safe=escapeHTML(en);
-   const re=new RegExp("("+target.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","ig");
-   const highlighted=safe.replace(re,"<strong>$1</strong>");
-   return `<div class="example"><div class="example-en">${highlighted}</div><div class="example-tr">${escapeHTML(tr)}</div></div>`;
+ const examples=(Array.isArray(entry.examples)?entry.examples:[]).map(item=>{
+   const en=Array.isArray(item)?item[0]:(item.english||item.en||"");
+   const tr=Array.isArray(item)?item[1]:(item.turkish||item.tr||"");
+   const safe=escapeHTML(en||"");
+   const re=new RegExp("("+String(target||"").replace(/[.*+?^${}()|[\\]\\\\]/g,"\\$&")+")","ig");
+   const highlighted=target?safe.replace(re,"<strong>$1</strong>"):safe;
+   return `<div class="example"><div class="example-en">${highlighted}</div><div class="example-tr">${escapeHTML(tr||"")}</div></div>`;
  }).join("");
  const collocations=(entry.collocations||[]).map(x=>`<span class="collocation-chip">${escapeHTML(x)}</span>`).join("");
- $("result").innerHTML=`<div class="word-head"><div><h2 class="word-title">${escapeHTML(entry.word)}</h2><div class="word-meta">${escapeHTML(entry.type)}</div></div></div>
+ const related=(entry.relatedPhrasals||[]).map(item=>{
+   const word=typeof item==="string"?item:(item.word||item.phrasalVerb||"");
+   const meaning=typeof item==="string"?"":(item.meaning||item.translation||"");
+   if(!word)return "";
+   return `<div class="example"><div class="example-en"><strong>${escapeHTML(word)}</strong></div>${meaning?`<div class="example-tr">${escapeHTML(meaning)}</div>`:""}</div>`;
+ }).join("");
+ const relatedBlock=related?`<div class="collocations" style="margin-top:16px"><div class="section-title">🔎 Phrasal Verbs with ${escapeHTML(entry.word)}</div>${related}</div>`:"";
+ $("result").innerHTML=`<div class="word-head"><div><h2 class="word-title">${escapeHTML(entry.word)}</h2><div class="word-meta">${escapeHTML(entry.type||"")}</div></div></div>
  <div class="pronunciation"><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-GB')">🇬🇧 UK Telaffuzu · Dinle</button><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-US')">🇺🇸 US Telaffuzu · Dinle</button></div>
- <div class="meaning"><div class="meaning-label">${entry.direction==="tr-en"?"İngilizce karşılığı":"Türkçe anlamları"}</div><div class="meaning-text">${escapeHTML(entry.meaning)}</div></div>
+ <div class="meaning"><div class="meaning-label">${entry.direction==="tr-en"?"İngilizce karşılığı":"Türkçe anlamları"}</div><div class="meaning-text">${escapeHTML(entry.meaning||"")}</div></div>
  ${collocations?`<div class="collocations"><div class="section-title">🔗 Collocations · Kelime eşleşmeleri</div><div class="collocation-list">${collocations}</div></div>`:""}
- ${examples}
+ ${relatedBlock}${examples}
  <button id="addWord" class="search-btn" style="margin-top:16px;padding:12px 17px;border-radius:11px">＋ Kelime Defterime Ekle</button>`;
  $("result").classList.add("show");$("empty").classList.remove("show");
  $("addWord").addEventListener("click",()=>addToBook(entry));
 }
+async function callGemini(query,mode="lookup"){
+ const response=await fetch("/api/ai",{
+  method:"POST",
+  headers:{"Content-Type":"application/json","Accept":"application/json"},
+  cache:"no-store",
+  body:JSON.stringify({query,mode})
+ });
+ if(!response.ok){
+  let message=`Gemini API hatası (${response.status})`;
+  try{const errorData=await response.json();if(errorData.error)message=errorData.error;}catch(e){}
+  throw new Error(message);
+ }
+ const payload=await response.json();
+ return payload.result||payload.data||payload;
+}
+function mapGeminiEntry(data,query){
+ const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
+ const rawExamples=Array.isArray(data.examples)?data.examples:[];
+ const examples=rawExamples.map(item=>Array.isArray(item)?[item[0]||"",item[1]||""]:[item.english||item.en||"",item.turkish||item.tr||""]).filter(x=>x[0]);
+ return {
+  word:data.word||query,
+  direction:data.direction||(detectTurkish(query)?"tr-en":"en-tr"),
+  pronunciationWord:data.pronunciationWord||(data.direction==="tr-en"&&meanings.length?meanings[0]:(data.word||query)),
+  type:data.partOfSpeech||data.type||"",
+  meaning:meanings.join(" · ")||data.meaning||"Anlam bilgisi bulunamadı.",
+  examples,
+  collocations:Array.isArray(data.collocations)?data.collocations:[],
+  relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
+ };
+}
 async function search(){
  const q=normalize($("searchInput").value);
  if(!q){$("searchInput").focus();return}
-
  $("result").classList.remove("show");
  $("empty").classList.remove("show");
  showToast("Sözlükte aranıyor…");
-
- // Search the full dictionary database through the Vercel API first.
+ let entry=null;
+ // 1) First search the curated, local dictionary database.
  try{
-  const response=await fetch(`/api/dictionary?q=${encodeURIComponent(q)}`,{
-   method:"GET",
-   headers:{"Accept":"application/json"},
-   cache:"no-store"
-  });
-  if(!response.ok) throw new Error(`Sözlük API hatası (${response.status})`);
-  const data=await response.json();
-
-  if(data && data.found){
-   const localKey=Object.keys(dictionary).find(k=>
-    normalize(k)===q || normalize(dictionary[k].word)===q
-   );
-   const local=localKey?dictionary[localKey]:null;
-   const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
-   const apiExamples=Array.isArray(data.examples)?data.examples.map(x=>
-    Array.isArray(x)?x:[x.english||x.en||"",x.turkish||x.tr||""]
-   ):[];
-
-   const entry={
-    word:data.word||q,
-    direction:data.direction||"en-tr",
-    pronunciationWord:(data.direction==="tr-en" && meanings.length)?meanings[0]:(data.word||q),
-    type:data.partOfSpeech|| (local&&local.type)||"",
-    meaning:meanings.join(" · ") || (local&&local.meaning) || "Anlam bilgisi bulunamadı.",
-    examples:(local&&local.examples&&local.examples.length)?local.examples:apiExamples,
-    collocations:(local&&local.collocations)||[]
-   };
-   renderResult(entry,q);
-   return;
+  const response=await fetch(`/api/dictionary?q=${encodeURIComponent(q)}`,{method:"GET",headers:{"Accept":"application/json"},cache:"no-store"});
+  if(response.ok){
+   const data=await response.json();
+   if(data&&data.found){
+    const localKey=Object.keys(dictionary).find(k=>normalize(k)===q||normalize(dictionary[k].word)===q);
+    const local=localKey?dictionary[localKey]:null;
+    const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
+    const apiExamples=Array.isArray(data.examples)?data.examples.map(x=>Array.isArray(x)?x:[x.english||x.en||"",x.turkish||x.tr||""]):[];
+    entry={word:data.word||q,direction:data.direction||"en-tr",pronunciationWord:(data.direction==="tr-en"&&meanings.length)?meanings[0]:(data.word||q),type:data.partOfSpeech||(local&&local.type)||"",meaning:meanings.join(" · ")||(local&&local.meaning)||"Anlam bilgisi bulunamadı.",examples:(local&&local.examples&&local.examples.length)?local.examples:apiExamples,collocations:(local&&local.collocations)||[],relatedPhrasals:data.relatedPhrasals||[]};
+   }
   }
- }catch(error){
-  console.error("LINGO dictionary API error:",error);
- }
-
- // Keep the original reviewed starter entries as a fallback.
- let entry=dictionary[q];
+ }catch(error){console.error("LINGO dictionary API error:",error)}
+ // 2) Use Gemini when the dictionary database does not contain the query.
  if(!entry){
-  const key=Object.keys(dictionary).find(k=>normalize(dictionary[k].word)===q);
-  if(key)entry=dictionary[key];
+  try{
+   showToast("Gemini ile aranıyor…");
+   const aiData=await callGemini(q,"lookup");
+   if(aiData&&aiData.found!==false&&(aiData.word||aiData.meanings||aiData.meaning))entry=mapGeminiEntry(aiData,q);
+  }catch(error){console.error("LINGO Gemini lookup error:",error)}
+ }
+ // 3) Keep the reviewed starter entries as a final fallback.
+ if(!entry){
+  entry=dictionary[q];
+  if(!entry){const key=Object.keys(dictionary).find(k=>normalize(dictionary[k].word)===q);if(key)entry=dictionary[key];}
+ }
+ // 4) For a single English base verb, ask Gemini for its phrasal-verb family.
+ const isSingleEnglishWord=/^[a-z]+$/i.test(q)&&!detectTurkish(q);
+ if(entry&&isSingleEnglishWord){
+  try{
+   const familyData=await callGemini(q,"family");
+   const family=familyData.relatedPhrasals||familyData.phrasals||familyData.items||[];
+   if(Array.isArray(family)&&family.length)entry={...entry,relatedPhrasals:family};
+  }catch(error){console.error("LINGO Gemini phrasal family error:",error)}
  }
  if(entry){renderResult(entry,q);return}
-
  const direction=detectTurkish(q)?"Türkçe → İngilizce":"İngilizce → Türkçe";
- $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> sözlük veri tabanında bulunamadı.<br><br><span style="font-size:12px">Arama yönü: ${direction}. Kelimenin yazımını kontrol ederek tekrar deneyebilirsin.</span>`;
+ $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için sözlük sonucu bulunamadı.<br><br><span style="font-size:12px">Arama yönü: ${direction}. Biraz farklı yazımla tekrar deneyebilirsin.</span>`;
  $("empty").classList.add("show");
 }
 function getBook(){try{return JSON.parse(localStorage.getItem("lingoWordBook")||"[]")}catch(e){return []}}
