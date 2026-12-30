@@ -50,6 +50,9 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;ma
 .meaning{background:#f1efff;border:1px solid #e7e3ff;border-radius:13px;padding:13px 15px;margin:18px 0}
 .meaning-label{font-size:11px;font-weight:850;letter-spacing:.7px;color:#6559bd;text-transform:uppercase;margin-bottom:5px}
 .meaning-text{font-size:16px;font-weight:700;color:#29264f}
+.meaning-list{margin:0;padding-left:25px;display:grid;gap:5px}
+.meaning-list li{padding-left:4px;line-height:1.5}
+.meaning-list li::marker{color:#6559bd;font-weight:850}
 .section-title{font-size:15px;font-weight:850;color:var(--ink);margin:20px 0 12px;display:flex;align-items:center;justify-content:space-between}
 .count{font-size:11px;color:#078c7d;background:#e2f8f3;padding:5px 9px;border-radius:999px;font-weight:800}
 .example{background:#f4f1ff;border:1px solid #e8e2ff;border-radius:14px;padding:14px 16px;margin:11px 0;box-shadow:0 3px 10px rgba(48,39,111,.035)}
@@ -235,6 +238,13 @@ function renderResult(entry,query){
    return `<div class="example"><div class="example-en">${highlighted}</div><div class="example-tr">${escapeHTML(tr||"")}</div></div>`;
  }).join("");
 
+ const meaningItems=Array.isArray(entry.meaning)
+  ? entry.meaning.filter(Boolean).map(x=>String(x).trim()).filter(Boolean)
+  : String(entry.meaning||"").split(/\s*·\s*|\s*;\s*/).map(x=>x.trim()).filter(Boolean);
+ const meaningHTML=meaningItems.length>1
+  ? `<ol class="meaning-list">${meaningItems.map(item=>`<li>${escapeHTML(item)}</li>`).join("")}</ol>`
+  : escapeHTML(meaningItems[0]||"Anlam bilgisi bulunamadı.");
+
  const collocations=(entry.collocations||[]).map(x=>`<span class="collocation-chip">${escapeHTML(x)}</span>`).join("");
 
  const related=(entry.relatedPhrasals||[]).map(item=>{
@@ -248,7 +258,7 @@ function renderResult(entry,query){
 
  $("result").innerHTML=`<div class="word-head"><div><h2 class="word-title">${escapeHTML(entry.word)}</h2><div class="word-meta">${escapeHTML(entry.type||"")}</div></div></div>
  <div class="pronunciation"><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-GB')">🇬🇧 UK Telaffuzu · Dinle</button><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-US')">🇺🇸 US Telaffuzu · Dinle</button></div>
- <div class="meaning"><div class="meaning-label">${entry.direction==="tr-en"?"İngilizce karşılığı":"Türkçe anlamları"}</div><div class="meaning-text">${escapeHTML(entry.meaning||"")}</div></div>
+ <div class="meaning"><div class="meaning-label">${entry.direction==="tr-en"?"İngilizce karşılığı":"Türkçe anlamları"}</div><div class="meaning-text">${meaningHTML}</div></div>
  ${collocations?`<div class="collocations"><div class="section-title">🔗 Collocations · Kelime eşleşmeleri</div><div class="collocation-list">${collocations}</div></div>`:""}
  ${relatedBlock}${examples}
  <button id="addWord" class="search-btn" style="margin-top:16px;padding:12px 17px;border-radius:11px">＋ Kelime Defterime Ekle</button>`;
