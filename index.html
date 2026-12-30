@@ -180,9 +180,28 @@ function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("sh
 
 function renderResult(entry,query){
 const target=entry.word;
-const pronunciationTarget = entry.direction === "tr-en"
-  ? String(entry.pronunciationWord || entry.word).split(/[,;|]/)[0].trim()
-  : String(entry.word).trim();
+// Seslendirme hedefi her zaman yalnızca İngilizce kelime/ifade olmalı.
+const isTurkishSearch = detectTurkish(query);
+let pronunciationTarget = String(entry.word || query).trim();
+
+if (isTurkishSearch) {
+  const firstMeaning = Array.isArray(entry.meaning)
+    ? String(entry.meaning[0] || "")
+    : String(entry.meaning || "");
+  const candidateSource = String(entry.pronunciationWord || firstMeaning || entry.word || "").trim();
+
+  // İngilizce karşılığı, Türkçe açıklamasından ayır.
+  const parts = candidateSource
+    .split(/\s+[—–-]\s+|\s*[|;]\s*/)
+    .map(part => part.replace(/\s*\([^)]*\)\s*$/, "").trim())
+    .filter(Boolean);
+
+  const queryKey = normalize(query);
+  const englishPart = parts.find(part => !normalize(part).includes(queryKey)) || parts[0];
+  pronunciationTarget = englishPart || String(entry.word || query).trim();
+} else {
+  pronunciationTarget = String(entry.word || query).trim();
+}
 const escapedTarget=String(target||"").replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 const re=new RegExp("("+escapedTarget+"(?:\\s*s|es|s)?)\\b","ig");
 
@@ -240,7 +259,7 @@ const rawExamples=Array.isArray(data.examples)?data.examples:[];
 const examples=rawExamples.map(item=>Array.isArray(item)?[item[0]||"",item[1]||""]:[item.english||item.en||"",item.turkish||item.tr||""]).filter(x=>x[0]);
 return {
 word:data.word||query,
-direction:data.direction||(detectTurkish(query)?"tr-en":"en-tr"),
+direction:detectTurkish(query)?"tr-en":"en-tr",
 pronunciationWord:data.pronunciationWord||(data.direction==="tr-en"&&meanings.length?meanings[0]:(data.word||query)),
 type:data.partOfSpeech||data.type||"",
 meaning:meanings.length>1?meanings:(meanings[0]||data.meaning||"Anlam bilgisi bulunamadı."),
@@ -268,7 +287,7 @@ const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
 const apiExamples=Array.isArray(data.examples)?data.examples.map(x=>Array.isArray(x)?x:[x.english||x.en||"",x.turkish||x.tr||""]):[];
 entry={
 word:data.word||q,
-direction:data.direction||(detectTurkish(q)?"tr-en":"en-tr"),
+direction:detectTurkish(q)?"tr-en":"en-tr",
 pronunciationWord:(data.direction==="tr-en"&&meanings.length)?meanings[0]:(data.word||q),
 type:data.partOfSpeech||(local&&local.type)||"",
 meaning:meanings.length?meanings:(local&&local.meaning)||"Anlam bilgisi bulunamadı.",
