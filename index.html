@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#5146d8">
+<title>LINGO | English ↔ Türkçe Dictionary</title>
+<style>
+:root{
+  --purple:#5146d8;--purple-dark:#30276f;--teal:#08a995;--coral:#ff8957;
+  --ink:#252442;--muted:#77758f;--paper:#f6f5ff;--line:#e9e7f3;--white:#fff;
+  --shadow:0 12px 34px rgba(54,43,130,.09);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.55}
+button,input{font:inherit}
+button{cursor:pointer}
+.shell{max-width:980px;margin:0 auto;padding:22px 22px 30px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:48px;height:48px;border-radius:15px;background:linear-gradient(145deg,#665cf0,#4435c4);display:grid;place-items:center;color:white;font-size:27px;font-weight:850;box-shadow:0 8px 18px #5146d83b}
+.brand-name{font-size:27px;letter-spacing:2px;font-weight:850;color:var(--purple-dark);line-height:1.05}
+.brand-sub{font-size:10px;letter-spacing:1.6px;color:#8884ad;font-weight:750;margin-top:5px}
+.lang-pill{border:1px solid #dcd8ff;background:#eeecff;color:var(--purple);font-size:12px;font-weight:800;padding:8px 13px;border-radius:18px;white-space:nowrap;display:flex;flex-direction:column;align-items:flex-start;line-height:1.45;gap:0}.lang-pill span{font:inherit}
+.hero{border-radius:25px;padding:27px;background:linear-gradient(125deg,#5146d8 0%,#6555e6 58%,#7969ef 100%);color:#fff;box-shadow:0 15px 35px #5146d82b;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;width:230px;height:230px;border:1px solid #ffffff20;border-radius:50%;right:-70px;top:-110px;box-shadow:0 0 0 28px #ffffff09,0 0 0 58px #ffffff08}
+.hero h1{font-size:clamp(25px,4vw,35px);line-height:1.15;margin:0 0 8px;letter-spacing:-.8px;position:relative;z-index:1}
+.hero p{margin:0 0 20px;color:#e9e6ff;font-size:14px;position:relative;z-index:1}
+.searchbox{position:relative;z-index:1;background:#fff;border-radius:16px;padding:7px;display:flex;gap:8px;box-shadow:0 7px 22px #261b8b30}
+.searchbox input{flex:1;min-width:0;border:0;outline:0;padding:12px 13px;color:var(--ink);font-size:16px;background:transparent}
+.searchbox input::placeholder{color:#a5a2b6}
+.search-btn{border:0;border-radius:12px;background:var(--teal);color:white;font-weight:800;padding:0 20px;display:flex;align-items:center;gap:8px;transition:.18s}
+.search-btn:hover{background:#078e7f;transform:translateY(-1px)}
+.hint{font-size:11px;color:#e4e1ff;margin:10px 4px 0;position:relative;z-index:1}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:17px 0 20px}
+.quick-card{border:1px solid #eeecf7;border-radius:16px;background:white;padding:14px 15px;display:flex;align-items:center;gap:11px;box-shadow:0 5px 16px #30276f08}
+.quick-icon{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px;flex:none}
+.quick-card strong{display:block;font-size:13px}
+.quick-card small{display:block;color:var(--muted);font-size:11px;margin-top:1px}
+.result{background:white;border:1px solid #eeecf7;border-radius:20px;padding:23px;margin-top:18px;box-shadow:var(--shadow);display:none}
+.result.show{display:block;animation:rise .25s ease}
+@keyframes rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.word-head{display:flex;align-items:flex-start;justify-content:space-between;gap:15px}
+.word-title{font-size:clamp(27px,4vw,34px);font-weight:850;letter-spacing:-.8px;margin:0;color:var(--purple-dark);overflow-wrap:anywhere}
+.word-meta{font-size:12px;color:var(--muted);margin-top:3px}
+.sound{border:0;background:#eeecff;color:var(--purple);width:42px;height:42px;border-radius:13px;font-size:19px}
+.sound:hover{background:#e2deff}
+.meaning{background:#f1efff;border:1px solid #e7e3ff;border-radius:13px;padding:13px 15px;margin:18px 0}
+.meaning-label{font-size:11px;font-weight:850;letter-spacing:.7px;color:#6559bd;text-transform:uppercase;margin-bottom:5px}
+.meaning-text{font-size:16px;font-weight:700;color:#29264f}
+.section-title{font-size:15px;font-weight:850;color:var(--ink);margin:20px 0 12px;display:flex;align-items:center;justify-content:space-between}
+.count{font-size:11px;color:#078c7d;background:#e2f8f3;padding:5px 9px;border-radius:999px;font-weight:800}
+.example{padding:12px 0;border-top:1px solid #efedf5}
+.example:first-of-type{border-top:0}
+.example-en{font-size:14px;line-height:1.7;color:#292742}
+.example-en strong{color:var(--purple);font-weight:850;background:#f0edff;padding:0 2px;border-radius:3px}
+.example-tr{font-size:13px;color:#77758a;margin-top:4px}
+.pronunciation{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.pronunciation button{border:1px solid #dcd8ff;background:#f5f3ff;color:var(--purple);padding:10px 13px;border-radius:11px;font-size:12px;font-weight:850;flex:1;min-width:145px}
+.pronunciation button:hover{background:#e9e5ff}
+.collocations{background:#f0fbf8;border:1px solid #d9f2eb;border-radius:13px;padding:13px 15px;margin-top:16px}
+.collocations .section-title{margin:0 0 8px;color:#087d70}
+.collocation-list{display:flex;flex-wrap:wrap;gap:7px}
+.collocation-chip{background:white;border:1px solid #d9f2eb;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700;color:#236d63}
+.quiz-launch{width:100%;margin-top:14px;border:0;border-radius:14px;background:linear-gradient(110deg,#5146d8,#7566eb);color:white;padding:14px 16px;font-weight:850;text-align:left;display:flex;justify-content:space-between;align-items:center}
+.quiz-launch small{display:block;font-size:11px;font-weight:500;opacity:.85;margin-top:2px}
+.quiz-panel{display:none;margin-top:12px;background:#fff;border:1px solid #e9e5fa;border-radius:16px;padding:17px}
+.quiz-panel.show{display:block}
+.quiz-option{display:block;width:100%;text-align:left;margin-top:8px;padding:11px 12px;border:1px solid #e9e6f2;border-radius:10px;background:#fff;color:var(--ink);font-weight:650}
+.quiz-option:disabled{opacity:1;cursor:default}
+.quiz-option.correct{border-color:#08a995;background:#e8faf5;color:#087d70}
+.quiz-option.wrong{border-color:#ff8957;background:#fff0e8;color:#b84f26}
+.quiz-next{margin-top:13px;border:0;border-radius:10px;background:var(--teal);color:white;padding:10px 15px;font-weight:800}
+.empty{display:none;background:#fff;border:1px solid #eeecf7;border-radius:18px;padding:22px;margin-top:18px;color:var(--muted);text-align:center}
+.empty.show{display:block}
+.wordbook{margin-top:18px;background:white;border:1px solid #eeecf7;border-radius:17px;box-shadow:0 5px 18px #30276f08;overflow:hidden}
+.wordbook-toggle{width:100%;border:0;background:white;padding:17px 19px;display:flex;align-items:center;justify-content:space-between;color:var(--ink);font-weight:800;text-align:left}
+.wordbook-toggle:hover{background:#faf9ff}
+.wb-left{display:flex;align-items:center;gap:10px}
+.wb-icon{width:34px;height:34px;border-radius:11px;background:#eeecff;color:var(--purple);display:grid;place-items:center;font-size:17px}
+.wb-count{font-size:11px;background:#f0edff;color:var(--purple);padding:4px 9px;border-radius:999px;margin-left:5px}
+.chevron{color:var(--purple);font-size:19px;transition:transform .2s}
+.wordbook.open .chevron{transform:rotate(180deg)}
+.wordbook-content{display:none;padding:0 18px 16px}
+.wordbook.open .wordbook-content{display:block}
+.wb-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #f0eef6}
+.wb-item strong{font-size:14px;color:var(--purple-dark)}
+.wb-item span{font-size:12px;color:var(--muted)}
+.remove{border:0;background:#fff0ec;color:#d65e37;border-radius:8px;padding:5px 9px;font-size:11px;font-weight:750}
+.wb-empty{font-size:13px;color:var(--muted);padding:12px 0}
+footer{text-align:center;padding:27px 10px 5px;margin-top:20px;border-top:1px solid #e8e5f4}
+footer strong{display:block;font-size:17px;color:var(--purple-dark);letter-spacing:.2px}
+footer a{color:var(--purple);font-size:13px;font-weight:700;text-decoration:none}
+footer a:hover{text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);background:#252442;color:white;padding:11px 17px;border-radius:12px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;box-shadow:var(--shadow);z-index:5}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:620px){
+ .shell{padding:15px 13px 24px}
+ header{margin-bottom:15px}
+ .hero{padding:22px 17px;border-radius:21px}
+ .searchbox{flex-wrap:wrap}
+ .searchbox input{flex-basis:100%;padding:11px 10px}
+ .search-btn{width:100%;justify-content:center;padding:12px}
+ .quick{gap:8px}
+ .quick-card{padding:11px 9px;gap:7px;align-items:flex-start}
+ .quick-icon{width:31px;height:31px;font-size:15px}
+ .quick-card strong{font-size:11px}
+ .quick-card small{font-size:10px}
+ .result{padding:17px}
+ .meaning-text{font-size:15px}
+}
+@media(max-width:390px){.quick{grid-template-columns:1fr}.quick-card{align-items:center}.quick-card small{font-size:11px}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div class="logo">L</div>
+      <div><div class="brand-name">LINGO</div><div class="brand-sub">ÖĞRENCİ SÖZLÜĞÜ</div></div>
+    </div>
+    <div class="lang-pill"><span>TÜRKÇE · ENGLISH</span><span>ENGLISH · TÜRKÇE</span></div>
+  </header>
+
+  <section class="hero">
+    <h1>Kelimelerin dünyasını keşfet.</h1>
+    
+    <div class="searchbox">
+      <input id="searchInput" type="search" autocomplete="off" placeholder="Türkçe veya İngilizce kelime yazın..." aria-label="Sözlükte kelime ara">
+      <button class="search-btn" id="searchBtn">⌕ <span>Kelime Ara</span></button>
+    </div>
+    <div class="hint">✦ Tek arama kutusu · Otomatik dil algılama</div>
+  </section>
+
+  <section class="quick" aria-label="Sözlük özellikleri">
+    <div class="quick-card"><div class="quick-icon" style="background:#e2f8f3">🔊</div><div><strong>UK · US telaffuz</strong><small>İngiliz ve Amerikan aksanı</small></div></div>
+  </section>
+
+  <section class="result" id="result" aria-live="polite"></section>
+  <section class="empty" id="empty"></section>
+
+  <button class="quiz-launch" id="quizLaunch" type="button">
+    <span>🧠 Kelimelerimden Mini Test<small>Defterine eklediğin kelimelerle kendini dene</small></span><span>Başla →</span>
+  </button>
+  <section class="quiz-panel" id="quizPanel" aria-live="polite"></section>
+
+  <section class="wordbook" id="wordbook">
+    <button class="wordbook-toggle" id="wordbookToggle" aria-expanded="false">
+      <span class="wb-left"><span class="wb-icon">▤</span><span>Kelime Defterim <span class="wb-count" id="wordCount">0</span></span></span>
+      <span class="chevron">⌄</span>
+    </button>
+    <div class="wordbook-content" id="wordbookContent"></div>
+  </section>
+
+  <footer><strong>Önder HOCA</strong><a href="https://www.onderhoca.org" target="_blank" rel="noopener">www.onderhoca.org</a></footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* LINGO başlangıç örnek verileri.
+   Canlı ve kapsamlı sözlük veritabanı/API bağlantısı sonraki geliştirme aşamasında eklenecektir. */
+const dictionary = {
+ abandon:{word:"abandon",type:"Verb · Fiil",meaning:"Terk etmek · Vazgeçmek · Bırakmak",collocations:["abandon a plan — bir plandan vazgeçmek","abandon an idea — bir fikri terk etmek","abandon hope — umudunu yitirmek","abandon a project — bir projeyi bırakmak"],examples:[
+  ["Many researchers decided to abandon the initial hypothesis after obtaining contradictory results.","(Birçok araştırmacı, çelişkili sonuçlar elde ettikten sonra başlangıçtaki hipotezi terk etmeye karar verdi.)"],
+  ["Governments should not abandon environmental policies during periods of economic uncertainty.","(Hükümetler, ekonomik belirsizlik dönemlerinde çevre politikalarını terk etmemelidir.)"],
+  ["The company was forced to abandon its expansion plans due to financial difficulties.","(Şirket, mali güçlükler nedeniyle genişleme planlarından vazgeçmek zorunda kaldı.)"],
+  ["Some patients tend to abandon their treatment when they experience unexpected side effects.","(Bazı hastalar, beklenmedik yan etkiler yaşadıklarında tedavilerini bırakma eğilimindedir.)"]
+ ]},
+ sustainable:{word:"sustainable",type:"Adjective · Sıfat",meaning:"Sürdürülebilir · Devam ettirilebilir",collocations:["sustainable development — sürdürülebilir kalkınma","sustainable growth — sürdürülebilir büyüme","sustainable energy — sürdürülebilir enerji","environmentally sustainable — çevresel açıdan sürdürülebilir"],examples:[
+  ["Governments must develop sustainable policies to protect natural resources for future generations.","(Hükümetler, doğal kaynakları gelecek nesiller için korumak amacıyla sürdürülebilir politikalar geliştirmelidir.)"],
+  ["The study examines whether the current rate of consumption is environmentally sustainable.","(Çalışma, mevcut tüketim oranının çevresel açıdan sürdürülebilir olup olmadığını incelemektedir.)"],
+  ["Investing in public transportation can contribute to a more sustainable urban environment.","(Toplu taşımaya yatırım yapmak, daha sürdürülebilir bir kentsel çevreye katkıda bulunabilir.)"],
+  ["Long-term economic growth requires a sustainable balance between production and resource use.","(Uzun vadeli ekonomik büyüme, üretim ile kaynak kullanımı arasında sürdürülebilir bir denge gerektirir.)"]
+ ]},
+ considerable:{word:"considerable",type:"Adjective · Sıfat",meaning:"Kayda değer · Önemli ölçüde · Hatırı sayılır",collocations:["considerable amount — kayda değer miktar","considerable impact — önemli etki","considerable evidence — önemli kanıt","considerable attention — büyük ilgi"],examples:[
+  ["The new policy has had a considerable impact on regional employment.","(Yeni politika, bölgesel istihdam üzerinde kayda değer bir etki yaratmıştır.)"],
+  ["Considerable evidence suggests that early intervention improves educational outcomes.","(Kayda değer kanıtlar, erken müdahalenin eğitim sonuçlarını iyileştirdiğini göstermektedir.)"],
+  ["The project requires considerable financial and technical resources.","(Proje, hatırı sayılır mali ve teknik kaynak gerektirmektedir.)"],
+  ["Researchers observed a considerable difference between the two groups.","(Araştırmacılar iki grup arasında önemli bir fark gözlemlemiştir.)"]
+ ]},
+ undergo:{word:"undergo",type:"Verb · Fiil",meaning:"Geçirmek · Maruz kalmak · Yaşamak",collocations:["undergo treatment — tedavi görmek","undergo changes — değişikliklerden geçmek","undergo surgery — ameliyat olmak","undergo a process — bir süreçten geçmek"],examples:[
+  ["Patients who undergo regular screening are more likely to receive an early diagnosis.","(Düzenli taramadan geçen hastaların erken teşhis alma olasılığı daha yüksektir.)"],
+  ["The education system must undergo significant changes to meet future demands.","(Eğitim sistemi, gelecekteki ihtiyaçları karşılamak için önemli değişikliklerden geçmelidir.)"],
+  ["The materials undergo several tests before they are approved for commercial use.","(Malzemeler, ticari kullanım için onaylanmadan önce çeşitli testlerden geçirilir.)"],
+  ["Many rural areas have undergone substantial economic and social transformation.","(Birçok kırsal bölge önemli ekonomik ve sosyal dönüşüm geçirmiştir.)"]
+ ]},
+ "terk etmek":{word:"abandon",type:"Verb · Fiil",meaning:"Terk etmek · Vazgeçmek · Bırakmak",collocations:["abandon a plan — bir plandan vazgeçmek","abandon an idea — bir fikri terk etmek","abandon hope — umudunu yitirmek","abandon a project — bir projeyi bırakmak"],examples:[
+  ["Many researchers decided to abandon the initial hypothesis after obtaining contradictory results.","(Birçok araştırmacı, çelişkili sonuçlar elde ettikten sonra başlangıçtaki hipotezi terk etmeye karar verdi.)"],
+  ["Governments should not abandon environmental policies during periods of economic uncertainty.","(Hükümetler, ekonomik belirsizlik dönemlerinde çevre politikalarını terk etmemelidir.)"],
+  ["The company was forced to abandon its expansion plans due to financial difficulties.","(Şirket, mali güçlükler nedeniyle genişleme planlarından vazgeçmek zorunda kaldı.)"],
+  ["Some patients tend to abandon their treatment when they experience unexpected side effects.","(Bazı hastalar, beklenmedik yan etkiler yaşadıklarında tedavilerini bırakma eğilimindedir.)"]
+ ]},
+ sürdürülebilir:{word:"sustainable",type:"Adjective · Sıfat",meaning:"Sürdürülebilir · Devam ettirilebilir",collocations:["sustainable development — sürdürülebilir kalkınma","sustainable growth — sürdürülebilir büyüme","sustainable energy — sürdürülebilir enerji","environmentally sustainable — çevresel açıdan sürdürülebilir"],examples:[
+  ["Governments must develop sustainable policies to protect natural resources for future generations.","(Hükümetler, doğal kaynakları gelecek nesiller için korumak amacıyla sürdürülebilir politikalar geliştirmelidir.)"],
+  ["The study examines whether the current rate of consumption is environmentally sustainable.","(Çalışma, mevcut tüketim oranının çevresel açıdan sürdürülebilir olup olmadığını incelemektedir.)"],
+  ["Investing in public transportation can contribute to a more sustainable urban environment.","(Toplu taşımaya yatırım yapmak, daha sürdürülebilir bir kentsel çevreye katkıda bulunabilir.)"],
+  ["Long-term economic growth requires a sustainable balance between production and resource use.","(Uzun vadeli ekonomik büyüme, üretim ile kaynak kullanımı arasında sürdürülebilir bir denge gerektirir.)"]
+ ]},
+ "önemli":{word:"significant",type:"Adjective · Sıfat",meaning:"Önemli · Kayda değer · Anlamlı",examples:[
+  ["The findings indicate a significant relationship between education and income.","(Bulgular, eğitim ile gelir arasında önemli bir ilişki olduğunu göstermektedir.)"],
+  ["A significant proportion of the population lives in urban areas.","(Nüfusun önemli bir bölümü kentsel alanlarda yaşamaktadır.)"],
+  ["The treatment produced a significant improvement in patients' quality of life.","(Tedavi, hastaların yaşam kalitesinde kayda değer bir iyileşme sağlamıştır.)"],
+  ["Researchers identified significant differences in the responses of the two groups.","(Araştırmacılar, iki grubun yanıtlarında önemli farklılıklar belirlemiştir.)"]
+ ]}
+};
+const $=id=>document.getElementById(id);
+const normalize=s=>s.toLocaleLowerCase("tr-TR").trim().replace(/\s+/g," ");
+const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function detectTurkish(s){return /[çğıöşüİ]/i.test(s)||Object.keys(dictionary).some(k=>k===normalize(s)&&/[çğıöşü]/i.test(k))}
+function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2100)}
+function renderResult(entry,query){
+ const target=entry.word;
+ const examples=entry.examples.map(([en,tr])=>{
+   const safe=escapeHTML(en);
+   const re=new RegExp("("+target.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","ig");
+   const highlighted=safe.replace(re,"<strong>$1</strong>");
+   return `<div class="example"><div class="example-en">${highlighted}</div><div class="example-tr">${escapeHTML(tr)}</div></div>`;
+ }).join("");
+ const collocations=(entry.collocations||[]).map(x=>`<span class="collocation-chip">${escapeHTML(x)}</span>`).join("");
+ $("result").innerHTML=`<div class="word-head"><div><h2 class="word-title">${escapeHTML(entry.word)}</h2><div class="word-meta">${escapeHTML(entry.type)}</div></div></div>
+ <div class="pronunciation"><button type="button" onclick="speakWord('${escapeHTML(entry.word).replace(/'/g,"\\'")}','en-GB')">🇬🇧 UK Telaffuzu · Dinle</button><button type="button" onclick="speakWord('${escapeHTML(entry.word).replace(/'/g,"\\'")}','en-US')">🇺🇸 US Telaffuzu · Dinle</button></div>
+ <div class="meaning"><div class="meaning-label">Türkçe anlamları</div><div class="meaning-text">${escapeHTML(entry.meaning)}</div></div>
+ ${collocations?`<div class="collocations"><div class="section-title">🔗 Collocations · Kelime eşleşmeleri</div><div class="collocation-list">${collocations}</div></div>`:""}
+ ${examples}
+ <button id="addWord" class="search-btn" style="margin-top:16px;padding:12px 17px;border-radius:11px">＋ Kelime Defterime Ekle</button>`;
+ $("result").classList.add("show");$("empty").classList.remove("show");
+ $("addWord").addEventListener("click",()=>addToBook(entry));
+}
+function search(){
+ const q=normalize($("searchInput").value);if(!q){$("searchInput").focus();return}
+ let entry=dictionary[q];
+ if(!entry){
+   const key=Object.keys(dictionary).find(k=>normalize(dictionary[k].word)===q);
+   if(key)entry=dictionary[key];
+ }
+ if(entry){renderResult(entry,q)}
+ else{
+  $("result").classList.remove("show");
+  const direction=detectTurkish(q)?"Türkçe → İngilizce":"İngilizce → Türkçe";
+  $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için bu örnek sürümde henüz kayıt bulunmuyor.<br><br><span style="font-size:12px">Algılanan arama yönü: ${direction}<br>Bu taslakta birkaç örnek kelime tanımlıdır. Kapsamlı sözlük veritabanı bağlantısı sonraki aşamada eklenecek.</span>`;
+  $("empty").classList.add("show");
+ }
+}
+function getBook(){try{return JSON.parse(localStorage.getItem("lingoWordBook")||"[]")}catch(e){return []}}
+function saveBook(list){localStorage.setItem("lingoWordBook",JSON.stringify(list));renderBook()}
+function addToBook(entry){
+ const list=getBook();
+ if(list.some(x=>x.word===entry.word)){showToast("Bu kelime zaten defterinde.");return}
+ list.unshift({word:entry.word,meaning:entry.meaning});
+ saveBook(list);showToast("Kelime defterine eklendi.");
+}
+function removeWord(word){saveBook(getBook().filter(x=>x.word!==word));showToast("Kelime defterinden çıkarıldı.")}
+function renderBook(){
+ const list=getBook();$("wordCount").textContent=list.length;
+ $("wordbookContent").innerHTML=list.length?list.map(x=>`<div class="wb-item"><div><strong>${escapeHTML(x.word)}</strong><br><span>${escapeHTML(x.meaning)}</span></div><button class="remove" onclick="removeWord('${escapeHTML(x.word).replace(/'/g,"\\'")}')">Sil</button></div>`).join(""):`<div class="wb-empty">Henüz kelime eklemedin. Aradığın kelimeleri buradan defterine kaydedebilirsin.</div>`;
+}
+let lingoAudio=null;
+async function speakWord(word,accent="en-US"){
+ try{
+  showToast(accent==="en-GB"?"🇬🇧 UK Neural ses hazırlanıyor…":"🇺🇸 US Neural ses hazırlanıyor…");
+  const response=await fetch("/api/speech",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({text:word,accent})
+  });
+  if(!response.ok){
+   let message="Ses üretilemedi. Lütfen tekrar deneyin.";
+   try{const data=await response.json();if(data.error)message=data.error}catch(e){}
+   throw new Error(message);
+  }
+  const audioBlob=await response.blob();
+  if(lingoAudio){lingoAudio.pause();if(lingoAudio.src.startsWith("blob:"))URL.revokeObjectURL(lingoAudio.src)}
+  lingoAudio=new Audio(URL.createObjectURL(audioBlob));
+  lingoAudio.play().catch(()=>showToast("Ses oynatılamadı. Tekrar deneyin."));
+ }catch(error){
+  console.error("LINGO speech error:",error);
+  showToast(error.message||"Ses hizmetine ulaşılamadı.");
+ }
+}
+let quizItems=[],quizIndex=0,quizScore=0,quizAnswered=false;
+function startQuiz(){
+ const list=getBook();
+ const panel=$("quizPanel");
+ if(list.length<2){panel.innerHTML="<strong>Mini test için en az 2 kelime gerekli.</strong><p style='font-size:13px;color:#77758f'>Önce aradığın kelimeleri Kelime Defterim'e ekle. Birkaç kelime biriktirdiğinde test başlayacak.</p>";panel.classList.add("show");return}
+ quizItems=list.slice().sort(()=>Math.random()-.5).map(item=>({word:item.word,meaning:item.meaning}));
+ quizIndex=0;quizScore=0;quizAnswered=false;panel.classList.add("show");renderQuizQuestion();
+}
+function renderQuizQuestion(){
+ const panel=$("quizPanel"),item=quizItems[quizIndex];
+ const others=quizItems.filter(x=>x.word!==item.word).sort(()=>Math.random()-.5).slice(0,3);
+ const options=[item,...others].sort(()=>Math.random()-.5);
+ panel.innerHTML=`<div style="font-size:11px;color:#77758f;font-weight:800">SORU ${quizIndex+1} / ${quizItems.length} · DOĞRU: ${quizScore}</div><h3 style="margin:8px 0 12px;color:#30276f">“${escapeHTML(item.meaning)}” kelimesinin İngilizcesi hangisi?</h3><div id="quizOptions">${options.map(x=>`<button class="quiz-option" data-word="${escapeHTML(x.word)}">${escapeHTML(x.word)}</button>`).join("")}</div><div id="quizFeedback" style="font-size:13px;margin-top:10px"></div><button class="quiz-next" id="quizNext" style="display:none">${quizIndex===quizItems.length-1?"Sonucu Gör":"Sonraki Soru →"}</button>`;
+ panel.querySelectorAll(".quiz-option").forEach(btn=>btn.addEventListener("click",()=>{
+  if(quizAnswered)return;quizAnswered=true;
+  const correct=btn.dataset.word===item.word;if(correct)quizScore++;
+  panel.querySelectorAll(".quiz-option").forEach(b=>{b.disabled=true;if(b.dataset.word===item.word)b.classList.add("correct");else if(b===btn)b.classList.add("wrong")});
+  $("quizFeedback").textContent=correct?"✓ Doğru cevap!":"✕ Doğru cevap: "+item.word;
+  $("quizFeedback").style.color=correct?"#087d70":"#b84f26";
+  $("quizNext").style.display="inline-block";
+ }));
+ $("quizNext").addEventListener("click",()=>{
+  if(quizIndex<quizItems.length-1){quizIndex++;quizAnswered=false;renderQuizQuestion()}
+  else{panel.innerHTML=`<div style="text-align:center;padding:8px"><div style="font-size:30px">🏆</div><h3 style="color:#30276f">Test tamamlandı!</h3><p><strong>${quizScore} / ${quizItems.length}</strong> doğru cevap</p><p style="font-size:13px;color:#77758f">Başka bir tur için testi yeniden başlatabilirsin.</p><button class="quiz-next" id="quizAgain">Tekrar çöz</button></div>`;$("quizAgain").addEventListener("click",startQuiz)}
+ });
+}
+$("quizLaunch").addEventListener("click",startQuiz);
+$("searchBtn").addEventListener("click",search);
+$("searchInput").addEventListener("keydown",e=>{if(e.key==="Enter")search()});
+$("wordbookToggle").addEventListener("click",()=>{
+ const box=$("wordbook"),open=box.classList.toggle("open");
+ $("wordbookToggle").setAttribute("aria-expanded",String(open));
+});
+renderBook();
+</script>
+</body>
+</html>
