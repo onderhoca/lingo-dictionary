@@ -262,7 +262,7 @@ async function speakWord(word,accent="en-US"){
   const response=await fetch("/api/speech",{
    method:"POST",
    headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({text:word,accent})
+   body:JSON.stringify({text:word,locale:accent})
   });
   if(!response.ok){
    let message="Ses üretilemedi. Lütfen tekrar deneyin.";
