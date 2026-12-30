@@ -6,11 +6,12 @@ function normalize(value) {
 }
 
 function extractJSON(text) {
-  return JSON.parse(
-    String(text || "").trim()
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```$/, "")
-  );
+  const cleaned = String(text || "")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+
+  return JSON.parse(cleaned);
 }
 
 module.exports = async function handler(req, res) {
@@ -23,13 +24,20 @@ module.exports = async function handler(req, res) {
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
+
   if (!apiKey) {
-    return res.status(503).json({ error: "Gemini API key is missing." });
+    console.error("LINGO: GEMINI_API_KEY is missing.");
+    return res.status(503).json({
+      error: "Gemini API key is missing."
+    });
   }
 
   const query = normalize(req.body?.query);
+
   if (!query || query.length > 80) {
-    return res.status(400).json({ error: "Invalid search term." });
+    return res.status(400).json({
+      error: "Invalid search term."
+    });
   }
 
   const prompt = `You are LINGO, an accurate English-Turkish dictionary for YDS and YÖKDİL.
@@ -40,20 +48,20 @@ English input: direction "en-tr", word is the English headword.
 
 Return valid JSON only:
 {
- "found": true,
- "word": "English headword",
- "direction": "en-tr",
- "partOfSpeech": "Noun",
- "meanings": ["Turkish meaning"],
- "examples": [
-  ["English sentence", "(Turkish translation)"],
-  ["English sentence", "(Turkish translation)"]
- ],
- "collocations": [
-  "English collocation — Turkish meaning",
-  "English collocation — Turkish meaning",
-  "English collocation — Turkish meaning"
- ]
+  "found": true,
+  "word": "English headword",
+  "direction": "en-tr",
+  "partOfSpeech": "Noun",
+  "meanings": ["Turkish meaning"],
+  "examples": [
+    ["English sentence", "(Turkish translation)"],
+    ["English sentence", "(Turkish translation)"]
+  ],
+  "collocations": [
+    "English collocation — Turkish meaning",
+    "English collocation — Turkish meaning",
+    "English collocation — Turkish meaning"
+  ]
 }
 
 Rules:
@@ -66,34 +74,47 @@ Rules:
 `;
 
   try {
-    const response = await fetch(
-      \`https://generativelanguage.googleapis.com/v1beta/models/\${MODEL}:generateContent?key=\${encodeURIComponent(apiKey)}\`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{
-            role: "user",
-            parts: [{ text: prompt }]
-          }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json"
-          }
-        })
-      }
-    );
+    const url =
+      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        contents: [{
+          role: "user",
+          parts: [{ text: prompt }]
+        }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: "application/json"
+        }
+      })
+    });
 
     const payload = await response.json();
 
     if (!response.ok) {
+      console.error("LINGO Gemini API error:", response.status, payload);
+
       return res.status(502).json({
         error: payload?.error?.message || "Gemini request failed."
       });
     }
 
     const text = payload?.candidates?.[0]?.content?.parts
-      ?.map(p => p.text || "").join("");
+      ?.map(part => part.text || "")
+      .join("");
+
+    if (!text) {
+      console.error("LINGO: Gemini returned empty response.", payload);
+
+      return res.status(502).json({
+        error: "Gemini returned an empty response."
+      });
+    }
 
     const result = extractJSON(text);
 
@@ -108,16 +129,24 @@ Rules:
       });
     }
 
-    const examples = (Array.isArray(result.examples) ? result.examples : [])
-      .filter(x =>
-        Array.isArray(x) &&
-        typeof x[0] === "string" &&
-        typeof x[1] === "string" &&
-        x[0].trim() && x[1].trim()
-      ).slice(0, 2);
+    const examples = (
+      Array.isArray(result.examples) ? result.examples : []
+    )
+      .filter(item =>
+        Array.isArray(item) &&
+        typeof item[0] === "string" &&
+        typeof item[1] === "string" &&
+        item[0].trim() &&
+        item[1].trim()
+      )
+      .slice(0, 2);
 
-    const collocations = (Array.isArray(result.collocations) ? result.collocations : [])
-      .filter(x => typeof x === "string" && x.trim())
+    const collocations = (
+      Array.isArray(result.collocations) ? result.collocations : []
+    )
+      .filter(item =>
+        typeof item === "string" && item.trim()
+      )
       .slice(0, 3);
 
     return res.status(200).json({
@@ -125,8 +154,8 @@ Rules:
       word: String(result.word || query),
       direction: result.direction === "tr-en" ? "tr-en" : "en-tr",
       partOfSpeech: String(result.partOfSpeech || ""),
-      meanings: result.meanings.filter(x =>
-        typeof x === "string" && x.trim()
+      meanings: result.meanings.filter(item =>
+        typeof item === "string" && item.trim()
       ),
       examples,
       collocations,
@@ -135,9 +164,10 @@ Rules:
     });
 
   } catch (error) {
-    console.error("LINGO Gemini error:", error);
+    console.error("LINGO Gemini processing error:", error);
+
     return res.status(502).json({
-      error: "Gemini response could not be processed."
+      error: error.message || "Gemini response could not be processed."
     });
   }
 };
