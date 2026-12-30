@@ -233,20 +233,59 @@ function renderResult(entry,query){
  $("result").classList.add("show");$("empty").classList.remove("show");
  $("addWord").addEventListener("click",()=>addToBook(entry));
 }
-function search(){
- const q=normalize($("searchInput").value);if(!q){$("searchInput").focus();return}
+async function search(){
+ const q=normalize($("searchInput").value);
+ if(!q){$("searchInput").focus();return}
+
+ $("result").classList.remove("show");
+ $("empty").classList.remove("show");
+ showToast("Sözlükte aranıyor…");
+
+ // Search the full dictionary database through the Vercel API first.
+ try{
+  const response=await fetch(`/api/dictionary?q=${encodeURIComponent(q)}`,{
+   method:"GET",
+   headers:{"Accept":"application/json"},
+   cache:"no-store"
+  });
+  if(!response.ok) throw new Error(`Sözlük API hatası (${response.status})`);
+  const data=await response.json();
+
+  if(data && data.found){
+   const localKey=Object.keys(dictionary).find(k=>
+    normalize(k)===q || normalize(dictionary[k].word)===q
+   );
+   const local=localKey?dictionary[localKey]:null;
+   const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
+   const apiExamples=Array.isArray(data.examples)?data.examples.map(x=>
+    Array.isArray(x)?x:[x.english||x.en||"",x.turkish||x.tr||""]
+   ):[];
+
+   const entry={
+    word:data.word||q,
+    type:data.partOfSpeech|| (local&&local.type)||"",
+    meaning:meanings.join(" · ") || (local&&local.meaning) || "Anlam bilgisi bulunamadı.",
+    examples:(local&&local.examples&&local.examples.length)?local.examples:apiExamples,
+    collocations:(local&&local.collocations)||[]
+   };
+   renderResult(entry,q);
+   return;
+  }
+ }catch(error){
+  console.error("LINGO dictionary API error:",error);
+ }
+
+ // Keep the original reviewed starter entries as a fallback.
  let entry=dictionary[q];
  if(!entry){
-   const key=Object.keys(dictionary).find(k=>normalize(dictionary[k].word)===q);
-   if(key)entry=dictionary[key];
+  const key=Object.keys(dictionary).find(k=>normalize(dictionary[k].word)===q);
+  if(key)entry=dictionary[key];
  }
- if(entry){renderResult(entry,q)}
- else{
-  $("result").classList.remove("show");
-  const direction=detectTurkish(q)?"Türkçe → İngilizce":"İngilizce → Türkçe";
-  $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için bu örnek sürümde henüz kayıt bulunmuyor.<br><br><span style="font-size:12px">Algılanan arama yönü: ${direction}<br>Bu taslakta birkaç örnek kelime tanımlıdır. Kapsamlı sözlük veritabanı bağlantısı sonraki aşamada eklenecek.</span>`;
-  $("empty").classList.add("show");
- }
+ if(entry){renderResult(entry,q);return}
+
+ const direction=detectTurkish(q)?"Türkçe → İngilizce":"İngilizce → Türkçe";
+ $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> sözlük veri tabanında bulunamadı.<br><br><span style="font-size:12px">Arama yönü: ${direction}. Kelimenin yazımını kontrol ederek tekrar deneyebilirsin.</span>`;
+ $("empty").classList.add("show");
 }
 function getBook(){try{return JSON.parse(localStorage.getItem("lingoWordBook")||"[]")}catch(e){return []}}
 function saveBook(list){localStorage.setItem("lingoWordBook",JSON.stringify(list));renderBook()}
