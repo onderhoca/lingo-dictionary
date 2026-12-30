@@ -256,18 +256,21 @@ function mapGeminiEntry(data,query){
  const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
  const rawExamples=Array.isArray(data.examples)?data.examples:[];
  const examples=rawExamples.map(item=>Array.isArray(item)?[item[0]||"",item[1]||""]:[item.english||item.en||"",item.turkish||item.tr||""]).filter(x=>x[0]);
+ // Trust Gemini's language direction: Turkish words such as "ekmek" have no diacritics.
+ const direction=data.direction==="tr-en"||data.direction==="en-tr"?data.direction:(detectTurkish(query)?"tr-en":"en-tr");
+ const englishWord=data.word||data.pronunciationWord||query;
  return {
-  word:data.word||query,
-  direction:detectTurkish(query)?"tr-en":"en-tr",
-  pronunciationWord:detectTurkish(query)?(data.word||data.pronunciationWord||query):(data.word||query),
+  word:englishWord,
+  direction,
+  pronunciationWord:englishWord,
   type:data.partOfSpeech||data.type||"",
   meaning:meanings.join(" · ")||data.meaning||"Anlam bilgisi bulunamadı.",
   examples,
   collocations:Array.isArray(data.collocations)?data.collocations:[],
-  relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
+  relatedPhrasals:[]
  };
 }
-const LINGO_CACHE_KEY="lingoTurboCacheV3";
+const LINGO_CACHE_KEY="lingoTurboCacheV4";
 const LINGO_CACHE_TTL=30*24*60*60*1000;
 function readLingoCache(){
  try{
@@ -315,9 +318,10 @@ async function search(){
    return;
   }
   const entry=mapGeminiEntry(data,q);
-  if(!entry.meaning||entry.examples.length<2||entry.collocations.length<4){
-   showToast("Gemini eksik bilgi döndürdü. Lütfen tekrar dene.");
-   $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için sonuç eksik geldi. Lütfen tekrar ara.`;
+  // Do not discard a valid dictionary result because collocations are fewer than four.
+  if(!entry.meaning||entry.examples.length<1){
+   showToast("Gemini anlam veya örnek cümle üretemedi. Tekrar deneyebilirsin.");
+   $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için yeterli sözlük bilgisi alınamadı. Lütfen tekrar ara.`;
    $("empty").classList.add("show");
    return;
   }
