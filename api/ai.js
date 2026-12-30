@@ -1,6 +1,4 @@
 
-// LINGO Gemini AI Dictionary Engine
-// API key remains in Vercel Environment Variables.
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 function normalize(value) {
@@ -8,10 +6,11 @@ function normalize(value) {
 }
 
 function extractJSON(text) {
-  const cleaned = String(text || "").trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/, "");
-  return JSON.parse(cleaned);
+  return JSON.parse(
+    String(text || "").trim()
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/, "")
+  );
 }
 
 module.exports = async function handler(req, res) {
@@ -33,27 +32,19 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: "Invalid search term." });
   }
 
-  const prompt = `You are LINGO, a reliable English-Turkish educational dictionary for YDS and YÖKDİL.
+  const prompt = `You are LINGO, an accurate English-Turkish dictionary for YDS and YÖKDİL.
 
-Look up: "${query}".
-
-Detect whether the input is Turkish or English, including Turkish words written only with basic Latin letters (for example ekmek, kitap, su).
-
-If Turkish:
-- direction MUST be tr-en.
-- word MUST be the English equivalent.
-
-If English:
-- direction MUST be en-tr.
-- word MUST be the English headword.
+Look up "${query}". Detect Turkish or English automatically.
+Turkish input: direction "tr-en", word is the English equivalent.
+English input: direction "en-tr", word is the English headword.
 
 Return valid JSON only:
 {
  "found": true,
- "word": "English headword or expression",
- "direction": "tr-en",
+ "word": "English headword",
+ "direction": "en-tr",
  "partOfSpeech": "Noun",
- "meanings": ["accurate Turkish meaning"],
+ "meanings": ["Turkish meaning"],
  "examples": [
   ["English sentence", "(Turkish translation)"],
   ["English sentence", "(Turkish translation)"]
@@ -61,23 +52,22 @@ Return valid JSON only:
  "collocations": [
   "English collocation — Turkish meaning",
   "English collocation — Turkish meaning",
-  "English collocation — Turkish meaning",
   "English collocation — Turkish meaning"
  ]
 }
 
-Requirements:
-- Exactly two natural example sentences.
-- Accurate Turkish translations.
+Rules:
+- Exactly two natural English examples.
+- Accurate Turkish translation for each.
 - Examples must be CEFR B2 or below.
-- Provide at least four established collocations when they genuinely exist.
-- Never invent meanings or expressions.
-- For Turkish input, the English headword must be in word.
-- If no reliable entry exists, return {"found":false}.`;
+- Provide exactly three genuine collocations.
+- Never invent words, meanings or expressions.
+- If no reliable entry exists, return {"found":false}.
+`;
 
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      \`https://generativelanguage.googleapis.com/v1beta/models/\${MODEL}:generateContent?key=\${encodeURIComponent(apiKey)}\`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -118,20 +108,17 @@ Requirements:
       });
     }
 
-    const examples = (Array.isArray(result.examples)
-      ? result.examples : [])
+    const examples = (Array.isArray(result.examples) ? result.examples : [])
       .filter(x =>
         Array.isArray(x) &&
         typeof x[0] === "string" &&
         typeof x[1] === "string" &&
-        x[0].trim() &&
-        x[1].trim()
+        x[0].trim() && x[1].trim()
       ).slice(0, 2);
 
-    const collocations = (Array.isArray(result.collocations)
-      ? result.collocations : [])
+    const collocations = (Array.isArray(result.collocations) ? result.collocations : [])
       .filter(x => typeof x === "string" && x.trim())
-      .slice(0, 8);
+      .slice(0, 3);
 
     return res.status(200).json({
       found: true,
