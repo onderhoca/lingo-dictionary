@@ -1,4 +1,6 @@
 
+// LINGO Gemini AI Dictionary Engine
+// API key remains in Vercel Environment Variables.
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 function normalize(value) {
@@ -6,12 +8,10 @@ function normalize(value) {
 }
 
 function extractJSON(text) {
-  return JSON.parse(
-    String(text || "")
-      .trim()
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```$/, "")
-  );
+  const cleaned = String(text || "").trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  return JSON.parse(cleaned);
 }
 
 module.exports = async function handler(req, res) {
@@ -29,53 +29,51 @@ module.exports = async function handler(req, res) {
   }
 
   const query = normalize(req.body?.query);
-
   if (!query || query.length > 80) {
     return res.status(400).json({ error: "Invalid search term." });
   }
 
-  const prompt = `
-You are LINGO, a professional English-Turkish dictionary
-for YDS and YÖKDİL students.
+  const prompt = `You are LINGO, a reliable English-Turkish educational dictionary for YDS and YÖKDİL.
 
-Create a reliable dictionary entry for "${query}".
+Look up: "${query}".
 
-Detect the input language automatically.
-For Turkish input, return its English equivalent.
-For English input, return accurate Turkish meanings.
+Detect whether the input is Turkish or English, including Turkish words written only with basic Latin letters (for example ekmek, kitap, su).
 
-Return valid JSON only, with this structure:
+If Turkish:
+- direction MUST be tr-en.
+- word MUST be the English equivalent.
 
+If English:
+- direction MUST be en-tr.
+- word MUST be the English headword.
+
+Return valid JSON only:
 {
-  "found": true,
-  "word": "English word",
-  "direction": "en-tr",
-  "partOfSpeech": "Noun",
-  "meanings": ["Turkish meaning"],
-  "examples": [
-    ["English example sentence", "(Turkish translation)"],
-    ["English example sentence", "(Turkish translation)"]
-  ],
-  "collocations": [
-    "English phrase — Turkish meaning",
-    "English phrase — Turkish meaning",
-    "English phrase — Turkish meaning",
-    "English phrase — Turkish meaning"
-  ],
-  "relatedPhrasals": []
+ "found": true,
+ "word": "English headword or expression",
+ "direction": "tr-en",
+ "partOfSpeech": "Noun",
+ "meanings": ["accurate Turkish meaning"],
+ "examples": [
+  ["English sentence", "(Turkish translation)"],
+  ["English sentence", "(Turkish translation)"]
+ ],
+ "collocations": [
+  "English collocation — Turkish meaning",
+  "English collocation — Turkish meaning",
+  "English collocation — Turkish meaning",
+  "English collocation — Turkish meaning"
+ ]
 }
 
-Rules:
-- Exactly two natural English example sentences.
-- Each sentence must have an accurate Turkish translation.
+Requirements:
+- Exactly two natural example sentences.
+- Accurate Turkish translations.
 - Examples must be CEFR B2 or below.
-- At least four genuine collocations.
-- Never invent words or expressions.
-- Use accurate Turkish meanings.
-- For Turkish input, direction must be "tr-en".
-- For English input, direction must be "en-tr".
-- If no reliable entry exists, return found:false.
-`;
+- Provide at least four established collocations when they genuinely exist.
+- Never invent meanings or expressions.
+- For Turkish input, the English headword must be in word.
+- If no reliable entry exists, return {"found":false}.`;
 
   try {
     const response = await fetch(
@@ -89,7 +87,7 @@ Rules:
             parts: [{ text: prompt }]
           }],
           generationConfig: {
-            temperature: 0.2,
+            temperature: 0.1,
             responseMimeType: "application/json"
           }
         })
@@ -105,8 +103,7 @@ Rules:
     }
 
     const text = payload?.candidates?.[0]?.content?.parts
-      ?.map(part => part.text || "")
-      .join("");
+      ?.map(p => p.text || "").join("");
 
     const result = extractJSON(text);
 
@@ -115,30 +112,32 @@ Rules:
       !Array.isArray(result.meanings) ||
       !result.meanings.length
     ) {
-      return res.status(200).json({ found: false });
+      return res.status(200).json({
+        found: false,
+        generatedByAI: true
+      });
     }
 
     const examples = (Array.isArray(result.examples)
-      ? result.examples
-      : []).filter(item =>
-        Array.isArray(item) &&
-        typeof item[0] === "string" &&
-        typeof item[1] === "string" &&
-        item[0].trim() &&
-        item[1].trim()
+      ? result.examples : [])
+      .filter(x =>
+        Array.isArray(x) &&
+        typeof x[0] === "string" &&
+        typeof x[1] === "string" &&
+        x[0].trim() &&
+        x[1].trim()
       ).slice(0, 2);
 
     const collocations = (Array.isArray(result.collocations)
-      ? result.collocations
-      : []).filter(item =>
-        typeof item === "string" && item.trim()
-      ).slice(0, 8);
+      ? result.collocations : [])
+      .filter(x => typeof x === "string" && x.trim())
+      .slice(0, 8);
 
     return res.status(200).json({
       found: true,
       word: String(result.word || query),
       direction: result.direction === "tr-en" ? "tr-en" : "en-tr",
-      partOfSpeech: result.partOfSpeech || "",
+      partOfSpeech: String(result.partOfSpeech || ""),
       meanings: result.meanings.filter(x =>
         typeof x === "string" && x.trim()
       ),
