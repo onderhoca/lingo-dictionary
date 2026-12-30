@@ -84,6 +84,16 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;ma
 .wordbook.open .chevron{transform:rotate(180deg)}
 .wordbook-content{display:none;padding:0 18px 16px}
 .wordbook.open .wordbook-content{display:block}
+.wb-item{border-top:1px solid #efedf5;padding:13px 0;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.wb-item-main{min-width:0;flex:1}
+.wb-details{margin-top:10px;background:#faf9ff;border-radius:11px;padding:10px 12px}
+.wb-details summary{cursor:pointer;color:var(--purple);font-size:12px;font-weight:800}
+.wb-detail-title{font-size:11px;font-weight:850;color:#087d70;margin:10px 0 5px}
+.wb-example{font-size:12px;padding:7px 0;border-top:1px solid #eeecf7}
+.wb-example-en{color:var(--ink)}
+.wb-example-tr{color:var(--muted);margin-top:2px}
+.wb-collocations{display:flex;flex-wrap:wrap;gap:6px}
+.wb-collocations .collocation-chip{font-size:11px}
 .wb-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #f0eef6}
 .wb-item strong{font-size:14px;color:var(--purple-dark)}
 .wb-item span{font-size:12px;color:var(--muted)}
@@ -243,13 +253,29 @@ function saveBook(list){localStorage.setItem("lingoWordBook",JSON.stringify(list
 function addToBook(entry){
  const list=getBook();
  if(list.some(x=>x.word===entry.word)){showToast("Bu kelime zaten defterinde.");return}
- list.unshift({word:entry.word,meaning:entry.meaning});
- saveBook(list);showToast("Kelime defterine eklendi.");
+ // Save the complete word entry, including examples and collocations.
+ list.unshift({
+  word:entry.word,
+  type:entry.type||"",
+  meaning:entry.meaning||"",
+  examples:Array.isArray(entry.examples)?entry.examples.map(([en,tr])=>[en,tr]):[],
+  collocations:Array.isArray(entry.collocations)?entry.collocations.slice():[],
+  savedAt:Date.now()
+ });
+ saveBook(list);showToast("Kelime, anlamları, örnekleri ve collocations ile defterine eklendi.");
 }
 function removeWord(word){saveBook(getBook().filter(x=>x.word!==word));showToast("Kelime defterinden çıkarıldı.")}
 function renderBook(){
  const list=getBook();$("wordCount").textContent=list.length;
- $("wordbookContent").innerHTML=list.length?list.map(x=>`<div class="wb-item"><div><strong>${escapeHTML(x.word)}</strong><br><span>${escapeHTML(x.meaning)}</span></div><button class="remove" onclick="removeWord('${escapeHTML(x.word).replace(/'/g,"\\'")}')">Sil</button></div>`).join(""):`<div class="wb-empty">Henüz kelime eklemedin. Aradığın kelimeleri buradan defterine kaydedebilirsin.</div>`;
+ $("wordbookContent").innerHTML=list.length?list.map(x=>{
+  const examples=Array.isArray(x.examples)?x.examples:[];
+  const collocations=Array.isArray(x.collocations)?x.collocations:[];
+  let details="<div class='wb-details'><span>Bu kelime kaydedildiğinde örnek veya collocation verisi bulunmuyordu.</span></div>";
+  if(examples.length||collocations.length){
+   details=`<details class="wb-details"><summary>Örnek cümleler ve collocations (${examples.length} cümle · ${collocations.length} eşleşme)</summary>${examples.length?`<div class="wb-detail-title">ÖRNEK CÜMLELER</div>${examples.map(([en,tr])=>`<div class="wb-example"><div class="wb-example-en">${escapeHTML(en||"")}</div><div class="wb-example-tr">${escapeHTML(tr||"")}</div></div>`).join("")}`:""}${collocations.length?`<div class="wb-detail-title">COLLOCATIONS</div><div class="wb-collocations">${collocations.map(c=>`<span class="collocation-chip">${escapeHTML(c)}</span>`).join("")}</div>`:""}</details>`;
+  }
+  return `<div class="wb-item"><div class="wb-item-main"><strong>${escapeHTML(x.word)}</strong><br><span>${escapeHTML(x.meaning||"")}</span>${details}</div><button class="remove" onclick="removeWord('${escapeHTML(x.word).replace(/'/g,"\\'")}')">Sil</button></div>`;
+ }).join(""):`<div class="wb-empty">Henüz kelime eklemedin. Aradığın kelimeleri buradan defterine kaydedebilirsin.</div>`;
 }
 let lingoAudio=null;
 async function speakWord(word,accent="en-US"){
