@@ -62,8 +62,30 @@ If uncertain, return {"found":false,"suggestions":[]}.`
     : `You are LINGO, an accurate English-Turkish dictionary for YDS and YÖKDİL.
 
 Look up "${query}". Detect Turkish or English automatically.
-Turkish input: direction "tr-en".
-English input: direction "en-tr".
+Turkish input: direction "tr-en", word is the English equivalent.
+English input: direction "en-tr", word is the English headword.
+
+CRITICAL MEANING-GROUP RULE:
+The meanings array must contain one item for each genuinely different sense.
+Within one item, put close synonyms or near-equivalent Turkish translations together, separated by commas.
+Never put synonyms in separate array items.
+Never return a long flat list separated by dots or semicolons.
+Do not merge genuinely different senses into one item.
+
+For example, for "run", use a structure similar to:
+"meanings": [
+  "Koşmak, yarışmak",
+  "Kaçmak",
+  "Akmak, dökülmek",
+  "İşletmek, yönetmek",
+  "Çalışmak (makine veya bilgisayar programı)",
+  "Sürmek, devam etmek",
+  "Aday olmak"
+]
+Include only meanings that are accurate and relevant.
+
+For "consume", a single group may be:
+"meanings": ["Tüketmek, bitirmek"]
 
 Return valid JSON only:
 {
@@ -72,8 +94,8 @@ Return valid JSON only:
   "direction": "en-tr",
   "partOfSpeech": "Verb",
   "meanings": [
-    "First distinct meaning; synonyms separated by commas",
-    "Second distinct meaning; synonyms separated by commas"
+    "First distinct meaning, synonyms separated by commas",
+    "Second distinct meaning, synonyms separated by commas"
   ],
   "examples": [
     ["English sentence", "(Turkish translation)"],
@@ -87,11 +109,10 @@ Return valid JSON only:
 }
 
 Rules:
-- Each genuinely different meaning must be a separate meanings array item.
-- Close synonyms belonging to the same meaning must be together, separated by commas.
-- Example: "İşletmek, yönetmek" is ONE meaning group.
-- Never put synonyms in separate numbered items.
-- If there is only one meaning group, return only one array item.
+- Return 1 to 8 meaning groups, depending on the word.
+- Each array item represents exactly one distinct meaning group.
+- Separate synonyms within a group with commas.
+- Never use a middle dot to join meanings.
 - Exactly two natural English examples with accurate Turkish translations.
 - Examples must be CEFR B2 or below.
 - Provide exactly three genuine collocations.
@@ -116,6 +137,7 @@ Rules:
     const payload = await response.json();
 
     if (!response.ok) {
+      console.error("LINGO Gemini API error:", response.status, payload);
       return res.status(502).json({
         error: payload?.error?.message || "Gemini request failed."
       });
