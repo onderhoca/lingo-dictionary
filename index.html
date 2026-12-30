@@ -225,7 +225,7 @@ function renderResult(entry,query){
 
  // Kelimenin çoğul biçimlerini de vurgula: pedestrian / pedestrians.
  const escapedTarget=String(target||"").replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
- const re=new RegExp("("+escapedTarget+"(?:es|s)?)\\b","ig");
+ const re=new RegExp("("+escapedTarget+"(?:\\s*s|es|s)?)\\b","ig");
 
  const examples=(Array.isArray(entry.examples)?entry.examples:[]).map(item=>{
    const en=Array.isArray(item)?item[0]:(item.english||item.en||"");
