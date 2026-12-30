@@ -217,6 +217,8 @@ function detectTurkish(s){return /[çğıöşüİ]/i.test(s)||Object.keys(dictio
 function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2100)}
 function renderResult(entry,query){
  const target=entry.word;
+ // In Turkish-to-English searches, pronounce the English translation, not the Turkish query.
+ const pronunciationTarget=entry.pronunciationWord||entry.word;
  const examples=entry.examples.map(([en,tr])=>{
    const safe=escapeHTML(en);
    const re=new RegExp("("+target.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","ig");
@@ -225,8 +227,8 @@ function renderResult(entry,query){
  }).join("");
  const collocations=(entry.collocations||[]).map(x=>`<span class="collocation-chip">${escapeHTML(x)}</span>`).join("");
  $("result").innerHTML=`<div class="word-head"><div><h2 class="word-title">${escapeHTML(entry.word)}</h2><div class="word-meta">${escapeHTML(entry.type)}</div></div></div>
- <div class="pronunciation"><button type="button" onclick="speakWord('${escapeHTML(entry.word).replace(/'/g,"\\'")}','en-GB')">🇬🇧 UK Telaffuzu · Dinle</button><button type="button" onclick="speakWord('${escapeHTML(entry.word).replace(/'/g,"\\'")}','en-US')">🇺🇸 US Telaffuzu · Dinle</button></div>
- <div class="meaning"><div class="meaning-label">Türkçe anlamları</div><div class="meaning-text">${escapeHTML(entry.meaning)}</div></div>
+ <div class="pronunciation"><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-GB')">🇬🇧 UK Telaffuzu · Dinle</button><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-US')">🇺🇸 US Telaffuzu · Dinle</button></div>
+ <div class="meaning"><div class="meaning-label">${entry.direction==="tr-en"?"İngilizce karşılığı":"Türkçe anlamları"}</div><div class="meaning-text">${escapeHTML(entry.meaning)}</div></div>
  ${collocations?`<div class="collocations"><div class="section-title">🔗 Collocations · Kelime eşleşmeleri</div><div class="collocation-list">${collocations}</div></div>`:""}
  ${examples}
  <button id="addWord" class="search-btn" style="margin-top:16px;padding:12px 17px;border-radius:11px">＋ Kelime Defterime Ekle</button>`;
@@ -263,6 +265,8 @@ async function search(){
 
    const entry={
     word:data.word||q,
+    direction:data.direction||"en-tr",
+    pronunciationWord:(data.direction==="tr-en" && meanings.length)?meanings[0]:(data.word||q),
     type:data.partOfSpeech|| (local&&local.type)||"",
     meaning:meanings.join(" · ") || (local&&local.meaning) || "Anlam bilgisi bulunamadı.",
     examples:(local&&local.examples&&local.examples.length)?local.examples:apiExamples,
