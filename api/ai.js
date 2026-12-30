@@ -6,8 +6,7 @@ function normalize(value) {
 }
 
 function extractJSON(text) {
-  const cleaned = String(text || "")
-    .trim()
+  const cleaned = String(text || "").trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/, "");
   return JSON.parse(cleaned);
@@ -29,7 +28,6 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: "Invalid search term." });
   }
 
-  // Sık karşılaşılan yazım hataları için kesin öneriler.
   const knownCorrections = {
     padestrian: ["pedestrian"],
     pedestrain: ["pedestrian"],
@@ -50,51 +48,33 @@ module.exports = async function handler(req, res) {
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    console.error("LINGO: GEMINI_API_KEY is missing.");
     return res.status(503).json({ error: "Gemini API key is missing." });
   }
 
   const isSuggestionMode = mode === "suggest";
 
   const prompt = isSuggestionMode
-    ? `You are the spelling correction assistant for LINGO, an English-Turkish dictionary.
-
-The user searched for: "${query}"
-
-The dictionary did not find this exact term. Identify the most likely intended correctly spelled English or Turkish word.
-
-Examples:
-- padestrian -> pedestrian
-- pedestrain -> pedestrian
-- enviroment -> environment
-- goverment -> government
-
-Rules:
-- Correct spelling mistakes, including missing, extra, substituted or transposed letters.
-- Prefer the closest real dictionary word.
-- Do not return the original query.
-- Do not invent words.
-- Return at most three suggestions, ordered by likelihood.
-- If no reliable correction exists, return found:false and an empty suggestions array.
-
+    ? `Correct the spelling of "${query}" for an English-Turkish dictionary.
 Return valid JSON only:
-{
-  "found": true,
-  "suggestions": ["correctly_spelled_word"]
-}`
+{"found":true,"suggestions":["correctword"]}
+Return up to three real words. Do not return the original word.
+If uncertain, return {"found":false,"suggestions":[]}.`
     : `You are LINGO, an accurate English-Turkish dictionary for YDS and YÖKDİL.
 
 Look up "${query}". Detect Turkish or English automatically.
-Turkish input: direction "tr-en", word is the English equivalent.
-English input: direction "en-tr", word is the English headword.
+Turkish input: direction "tr-en".
+English input: direction "en-tr".
 
 Return valid JSON only:
 {
   "found": true,
   "word": "English headword",
   "direction": "en-tr",
-  "partOfSpeech": "Noun",
-  "meanings": ["Turkish meaning"],
+  "partOfSpeech": "Verb",
+  "meanings": [
+    "First distinct meaning; synonyms separated by commas",
+    "Second distinct meaning; synonyms separated by commas"
+  ],
   "examples": [
     ["English sentence", "(Turkish translation)"],
     ["English sentence", "(Turkish translation)"]
@@ -107,8 +87,12 @@ Return valid JSON only:
 }
 
 Rules:
-- Exactly two natural English examples.
-- Accurate Turkish translation for each.
+- Each genuinely different meaning must be a separate meanings array item.
+- Close synonyms belonging to the same meaning must be together, separated by commas.
+- Example: "İşletmek, yönetmek" is ONE meaning group.
+- Never put synonyms in separate numbered items.
+- If there is only one meaning group, return only one array item.
+- Exactly two natural English examples with accurate Turkish translations.
 - Examples must be CEFR B2 or below.
 - Provide exactly three genuine collocations.
 - Never invent words, meanings or expressions.
@@ -116,6 +100,7 @@ Rules:
 
   try {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -129,20 +114,20 @@ Rules:
     });
 
     const payload = await response.json();
+
     if (!response.ok) {
-      console.error("LINGO Gemini API error:", response.status, payload);
       return res.status(502).json({
         error: payload?.error?.message || "Gemini request failed."
       });
     }
 
     const text = payload?.candidates?.[0]?.content?.parts
-      ?.map(part => part.text || "")
-      .join("");
+      ?.map(part => part.text || "").join("");
 
     if (!text) {
-      console.error("LINGO: Gemini returned empty response.", payload);
-      return res.status(502).json({ error: "Gemini returned an empty response." });
+      return res.status(502).json({
+        error: "Gemini returned an empty response."
+      });
     }
 
     const result = extractJSON(text);
@@ -167,7 +152,8 @@ Rules:
 
     const examples = (Array.isArray(result.examples) ? result.examples : [])
       .filter(item => Array.isArray(item) &&
-        typeof item[0] === "string" && typeof item[1] === "string" &&
+        typeof item[0] === "string" &&
+        typeof item[1] === "string" &&
         item[0].trim() && item[1].trim())
       .slice(0, 2);
 
@@ -180,12 +166,14 @@ Rules:
       word: String(result.word || query),
       direction: result.direction === "tr-en" ? "tr-en" : "en-tr",
       partOfSpeech: String(result.partOfSpeech || ""),
-      meanings: result.meanings.filter(item => typeof item === "string" && item.trim()),
+      meanings: result.meanings
+        .filter(item => typeof item === "string" && item.trim()),
       examples,
       collocations,
       relatedPhrasals: [],
       generatedByAI: true
     });
+
   } catch (error) {
     console.error("LINGO Gemini processing error:", error);
     return res.status(502).json({
