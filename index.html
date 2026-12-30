@@ -180,7 +180,9 @@ function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("sh
 
 function renderResult(entry,query){
 const target=entry.word;
-const pronunciationTarget=entry.pronunciationWord||entry.word;
+const pronunciationTarget = entry.direction === "tr-en"
+  ? String(entry.pronunciationWord || entry.word).split(/[,;|]/)[0].trim()
+  : String(entry.word).trim();
 const escapedTarget=String(target||"").replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 const re=new RegExp("("+escapedTarget+"(?:\\s*s|es|s)?)\\b","ig");
 
