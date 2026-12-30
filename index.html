@@ -273,39 +273,11 @@ function mapGeminiEntry(data,query){
   relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
  };
 }
-const LINGO_CACHE_KEY="lingoTurboCache_v1";
-const LINGO_CACHE_LIMIT=150;
-const LINGO_CACHE_TTL=1000*60*60*24*30;
-function getTurboCache(){
- try{return JSON.parse(localStorage.getItem(LINGO_CACHE_KEY)||"{}")}catch(e){return {}}
-}
-function readTurboCache(query){
- const cache=getTurboCache();
- const item=cache[normalize(query)];
- if(!item||!item.savedAt||Date.now()-item.savedAt>LINGO_CACHE_TTL)return null;
- return item.entry||null;
-}
-function writeTurboCache(query,entry){
- if(!entry||!Array.isArray(entry.examples)||entry.examples.length<4||!Array.isArray(entry.collocations)||entry.collocations.length<4)return;
- try{
-  const cache=getTurboCache();
-  cache[normalize(query)]={savedAt:Date.now(),entry};
-  const keys=Object.keys(cache).sort((a,b)=>(cache[b].savedAt||0)-(cache[a].savedAt||0)).slice(0,LINGO_CACHE_LIMIT);
-  const trimmed={};keys.forEach(key=>trimmed[key]=cache[key]);
-  localStorage.setItem(LINGO_CACHE_KEY,JSON.stringify(trimmed));
- }catch(e){console.warn("LINGO turbo cache unavailable:",e)}
-}
 async function search(){
  const q=normalize($("searchInput").value);
  if(!q){$("searchInput").focus();return}
  $("result").classList.remove("show");
  $("empty").classList.remove("show");
- const cached=readTurboCache(q);
- if(cached){
-  renderResult(cached,q);
-  showToast("⚡ LINGO Turbo · Önbellekten anında yüklendi");
-  return;
- }
  showToast("Sözlükte aranıyor…");
  let entry=null;
  // 1) First search the curated, local dictionary database.
@@ -367,11 +339,7 @@ async function search(){
    if(Array.isArray(family)&&family.length)entry={...entry,relatedPhrasals:family};
   }catch(error){console.error("LINGO Gemini phrasal family error:",error)}
  }
- if(entry){
-  writeTurboCache(q,entry);
-  renderResult(entry,q);
-  return;
- }
+ if(entry){renderResult(entry,q);return}
  const direction=detectTurkish(q)?"Türkçe → İngilizce":"İngilizce → Türkçe";
  $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için sözlük sonucu bulunamadı.<br><br><span style="font-size:12px">Arama yönü: ${direction}. Biraz farklı yazımla tekrar deneyebilirsin.</span>`;
  $("empty").classList.add("show");
