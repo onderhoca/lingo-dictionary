@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/dictionary.js": {
+      "includeFiles": "lingo_dictionary_core.json"
+    }
+  }
+}
