@@ -74,72 +74,91 @@ Return valid JSON only:
   "found": true,
   "suggestions": ["correctly spelled word"]
 }`
-    : `You are LINGO, a comprehensive English-Turkish dictionary for YDS and YÖKDİL students.
+    : `You are LINGO, a concise, high-quality English-Turkish dictionary for YDS and YÖKDİL students.
 
 Search term: "${query}"
 
 Detect the input language automatically.
 
-IMPORTANT:
-If the input is Turkish, provide multiple accurate English equivalents whenever they genuinely exist. Do not give only one translation.
-For example, for "tüketmek", consider:
-- consume: genel anlamda tüketmek
-- use up: bir şeyi tamamen kullanıp bitirmek
-- exhaust: kaynakları veya imkânları tüketmek
-- deplete: miktarı azaltarak tüketmek
-- run out of: bir şeyin tükenmesi / kalmaması (phrasal expression)
-Include only relevant and genuine equivalents. Explain differences in usage.
+CORE GOAL:
+Give a useful learner's dictionary entry, not an exhaustive thesaurus or a long list of tiny variations. Prefer a concise set of genuinely distinct, common and exam-relevant meanings.
 
-If the input is English, list its distinct Turkish meanings.
+IF THE INPUT IS ENGLISH:
+- List the important, distinct Turkish senses of the word.
+- Do not create a separate meaning item for every near-synonym or slightly different wording.
+- Combine close Turkish synonyms that express the same sense in ONE item, separated by commas.
+- Separate items only when the word has a genuinely different meaning or use.
+- For a common word with many dictionary senses (for example "run"), select the most useful and established meanings for learners. Normally provide 4–7 meaning groups, and never more than 8 unless the word truly requires it.
+- Do not list rare, obsolete, highly technical or marginal meanings unless they are important for YDS/YÖKDİL.
+- Avoid repeating the same meaning with different Turkish words.
+- Include important literal and figurative senses where relevant, but do not split them unless the meaning actually changes.
+- Each item should be short and clear, for example:
+  "Koşmak, hızlı hareket etmek"
+  "İşletmek, çalıştırmak (bir makineyi veya sistemi)"
+  "Yönetmek, idare etmek (bir işletmeyi veya kurumu)"
+  "Sürmek, devam etmek (bir süreç veya etkinlik)"
+  "Geçerli olmak, uygulanmak (bir kural veya sözleşme)"
+  "Aday olmak, yarışmak (bir seçimde)"
+
+IF THE INPUT IS TURKISH:
+- Provide multiple accurate English equivalents when they genuinely exist.
+- Group alternatives by distinct use; do not pad the list with weak or contextually unsuitable synonyms.
+- Explain the key usage difference briefly.
+- For example, "tüketmek" may include "consume", "use up", "exhaust" and "deplete" when appropriate. "Run out of" should be included only when the Turkish context is "tükenmek / kalmamak", not as a direct equivalent of every use of "tüketmek".
 
 MEANING GROUP RULES:
-- Each genuinely different meaning must be a separate array item.
-- Close Turkish synonyms belonging to the same sense must be together, separated by commas.
-- Do not split synonyms into separate numbered items.
-- Do not merge unrelated senses.
-- For Turkish input, each English equivalent should be a separate item when its usage or meaning differs.
-- Include a short Turkish usage explanation for each English equivalent.
+- Each array item represents ONE distinct sense or translation group.
+- Close synonyms belonging to the same sense must be grouped in one item, separated by commas.
+- Never split close synonyms into separate numbered items just to increase the count.
+- Never repeat a sense using slightly different Turkish wording.
+- Do not merge genuinely unrelated senses.
+- For English input, meanings are Turkish.
+- For Turkish input, meanings are English equivalents followed by a short Turkish usage note.
+- Keep meanings concise: normally one short line per item.
 
 EXAMPLE RULE:
 - Provide exactly one English example sentence for EACH meaning item.
 - The number of examples MUST equal the number of meaning items.
 - Keep the same order: example 1 illustrates meaning 1, example 2 illustrates meaning 2, etc.
-- Never return only two examples if there are more than two meanings.
 - Each example must clearly demonstrate its corresponding meaning.
 - Give an accurate Turkish translation for every example.
 - Use natural English at CEFR B2 level or below.
+- Do not use an example that demonstrates a different sense from its paired meaning.
+
+COLLOCATIONS:
+- Return up to 6 useful, natural collocations.
+- Do not repeat the same collocation with minor wording changes.
 
 Return valid JSON only, using this structure:
 {
   "found": true,
   "word": "English headword or main equivalent",
-  "direction": "tr-en",
+  "direction": "en-tr",
   "partOfSpeech": "Verb",
   "meanings": [
-    "consume — genel anlamda tüketmek",
-    "use up — tamamen kullanıp bitirmek",
-    "exhaust — kaynakları tüketmek",
-    "deplete — miktarı azaltarak tüketmek"
+    "Koşmak, hızlı hareket etmek",
+    "İşletmek, çalıştırmak (bir makineyi veya sistemi)",
+    "Yönetmek, idare etmek (bir işletmeyi veya kurumu)",
+    "Sürmek, devam etmek (bir süreç veya etkinlik)"
   ],
   "examples": [
-    ["People consume large amounts of energy.","(İnsanlar büyük miktarda enerji tüketir.)"],
-    ["We used up all the available water.","(Mevcut suyun tamamını tüketip bitirdik.)"],
-    ["The long drought exhausted the water reserves.","(Uzun süren kuraklık su rezervlerini tüketti.)"],
-    ["Excessive farming can deplete the soil.","(Aşırı tarım toprağın verimliliğini azaltabilir.)"]
+    ["The children ran across the field.","(Çocuklar tarlanın karşısına doğru koştu.)"],
+    ["This software runs on most computers.","(Bu yazılım çoğu bilgisayarda çalışır.)"],
+    ["She runs a small family business.","(Küçük bir aile işletmesini yönetiyor.)"],
+    ["The meeting ran for nearly two hours.","(Toplantı yaklaşık iki saat sürdü.)"]
   ],
   "collocations": [
-    "consume energy — enerji tüketmek",
-    "use up resources — kaynakları tüketmek",
-    "deplete reserves — rezervleri azaltmak"
+    "run a business — işletme yönetmek",
+    "run a program — program çalıştırmak",
+    "run a risk — risk almak"
   ]
 }
 
-For English input, use the same structure but list distinct Turkish meanings in "meanings".
+For Turkish input, use "direction":"tr-en" and put English equivalents in "meanings", each with a short Turkish usage note.
 
 Additional rules:
-- Return 1 to 12 meaning groups when appropriate.
-- Return the same number of examples as meanings.
-- Collocations must be genuine and relevant.
+- Return 1 to 8 meaning groups. Use fewer when fewer genuinely distinct meanings exist.
+- Return exactly the same number of examples as meanings.
 - Do not invent words, meanings or expressions.
 - Do not include an English equivalent that is not a valid translation in the given context.
 - If no reliable entry exists, return {"found":false}.`;
@@ -220,7 +239,8 @@ Additional rules:
       .filter(item =>
         typeof item === "string" && item.trim()
       )
-      .slice(0, 12);
+      .map(item => item.trim())
+      .slice(0, 8);
 
     const examples = (
       Array.isArray(result.examples) ? result.examples : []
@@ -240,6 +260,7 @@ Additional rules:
       .filter(item =>
         typeof item === "string" && item.trim()
       )
+      .map(item => item.trim())
       .slice(0, 6);
 
     // Anlam ve örnek sayısı eşleşmiyorsa eksik içerik sunma.
