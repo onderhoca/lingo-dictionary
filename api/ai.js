@@ -33,6 +33,7 @@ module.exports = async function handler(req, res) {
   }
 
   const query = normalize(req.body?.query);
+  const mode = normalize(req.body?.mode || "lookup").toLowerCase();
 
   if (!query || query.length > 80) {
     return res.status(400).json({
@@ -40,7 +41,38 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const prompt = `You are LINGO, an accurate English-Turkish dictionary for YDS and YÖKDİL.
+  const isSuggestionMode = mode === "suggest";
+
+  const prompt = isSuggestionMode
+    ? `You are the spelling correction assistant for LINGO, an English-Turkish dictionary.
+
+The user searched for: "${query}"
+
+The dictionary could not find this term. Determine whether it is likely to be a misspelling of a real English word or Turkish word.
+
+Rules:
+- Suggest only real, commonly accepted words.
+- Prefer the closest spelling correction.
+- Consider common typing mistakes, transposed letters, missing letters and extra letters.
+- Do not suggest words merely because they have a vaguely similar meaning.
+- Do not change a correctly spelled word into a different word.
+- If the input is already a valid word, or no reliable correction exists, return found:false.
+- Return no more than three suggestions.
+- Suggestions must be single words, not explanations.
+- Do not invent words.
+
+Return valid JSON only in this exact format:
+{
+  "found": true,
+  "suggestions": ["correctword"]
+}
+
+If there is no reliable correction, return:
+{
+  "found": false,
+  "suggestions": []
+}`
+    : `You are LINGO, an accurate English-Turkish dictionary for YDS and YÖKDİL.
 
 Look up "${query}". Detect Turkish or English automatically.
 Turkish input: direction "tr-en", word is the English equivalent.
@@ -88,7 +120,7 @@ Rules:
           parts: [{ text: prompt }]
         }],
         generationConfig: {
-          temperature: 0.1,
+          temperature: isSuggestionMode ? 0.05 : 0.1,
           responseMimeType: "application/json"
         }
       })
@@ -117,6 +149,26 @@ Rules:
     }
 
     const result = extractJSON(text);
+
+    // Yalnızca yazım önerisi istendiğinde bu bölüm çalışır.
+    if (isSuggestionMode) {
+      const suggestions = (
+        Array.isArray(result.suggestions) ? result.suggestions : []
+      )
+        .filter(item =>
+          typeof item === "string" &&
+          item.trim() &&
+          item.trim().toLowerCase() !== query.toLowerCase()
+        )
+        .map(item => item.trim())
+        .slice(0, 3);
+
+      return res.status(200).json({
+        found: result.found === true && suggestions.length > 0,
+        suggestions,
+        generatedByAI: true
+      });
+    }
 
     if (
       result.found !== true ||
