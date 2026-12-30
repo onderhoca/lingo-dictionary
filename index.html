@@ -294,13 +294,36 @@ async function search(){
    }
   }
  }catch(error){console.error("LINGO dictionary API error:",error)}
- // 2) Use Gemini when the dictionary database does not contain the query.
- if(!entry){
+ // 2) Ask Gemini when the dictionary entry is missing OR incomplete.
+ // The dictionary database may know the meaning but have no examples/collocations.
+ const needsAI = !entry || !Array.isArray(entry.examples) || entry.examples.length < 4 ||
+                 !Array.isArray(entry.collocations) || entry.collocations.length < 4;
+ if(needsAI){
   try{
-   showToast("Gemini ile aranıyor…");
+   showToast("Gemini ile örnekler ve eşleşmeler hazırlanıyor…");
    const aiData=await callGemini(q,"lookup");
-   if(aiData&&aiData.found!==false&&(aiData.word||aiData.meanings||aiData.meaning))entry=mapGeminiEntry(aiData,q);
-  }catch(error){console.error("LINGO Gemini lookup error:",error)}
+   if(aiData&&aiData.found!==false&&(aiData.word||aiData.meanings||aiData.meaning)){
+    const aiEntry=mapGeminiEntry(aiData,q);
+    if(entry){
+     entry={
+      ...entry,
+      word:entry.word||aiEntry.word,
+      direction:entry.direction||aiEntry.direction,
+      pronunciationWord:entry.pronunciationWord||aiEntry.pronunciationWord,
+      type:entry.type||aiEntry.type,
+      meaning:entry.meaning||aiEntry.meaning,
+      examples:(Array.isArray(entry.examples)&&entry.examples.length>=4)?entry.examples:aiEntry.examples,
+      collocations:(Array.isArray(entry.collocations)&&entry.collocations.length>=4)?entry.collocations:aiEntry.collocations,
+      relatedPhrasals:entry.relatedPhrasals||aiEntry.relatedPhrasals
+     };
+    }else{
+     entry=aiEntry;
+    }
+   }
+  }catch(error){
+   console.error("LINGO Gemini lookup error:",error);
+   showToast("Gemini içeriği alınamadı: "+(error.message||"Lütfen tekrar deneyin."));
+  }
  }
  // 3) Keep the reviewed starter entries as a final fallback.
  if(!entry){
