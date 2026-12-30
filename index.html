@@ -273,73 +273,127 @@ function mapGeminiEntry(data,query){
   relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
  };
 }
+const LINGO_CACHE_KEY="lingoTurboCacheV2";
+const LINGO_CACHE_TTL=30*24*60*60*1000;
+function readLingoCache(){
+ try{
+  const data=JSON.parse(localStorage.getItem(LINGO_CACHE_KEY)||"{}");
+  const now=Date.now();
+  for(const key of Object.keys(data))if(!data[key]||now-(data[key].savedAt||0)>LINGO_CACHE_TTL)delete data[key];
+  return data;
+ }catch(e){return {}}
+}
+function writeLingoCache(key,entry){
+ try{
+  const data=readLingoCache();
+  data[key]={savedAt:Date.now(),entry};
+  const keys=Object.keys(data).sort((a,b)=>(data[b].savedAt||0)-(data[a].savedAt||0));
+  for(const old of keys.slice(150))delete data[old];
+  localStorage.setItem(LINGO_CACHE_KEY,JSON.stringify(data));
+ }catch(e){console.warn("LINGO cache unavailable:",e)}
+}
+function readFamilyCache(key){
+ try{
+  const data=JSON.parse(localStorage.getItem("lingoFamilyCacheV2")||"{}");
+  const item=data[key];
+  return item&&Date.now()-item.savedAt< LINGO_CACHE_TTL?item.items:null;
+ }catch(e){return null}
+}
+function writeFamilyCache(key,items){
+ try{
+  const data=JSON.parse(localStorage.getItem("lingoFamilyCacheV2")||"{}");
+  data[key]={savedAt:Date.now(),items};
+  const keys=Object.keys(data).sort((a,b)=>data[b].savedAt-data[a].savedAt);
+  for(const old of keys.slice(100))delete data[old];
+  localStorage.setItem("lingoFamilyCacheV2",JSON.stringify(data));
+ }catch(e){console.warn("LINGO family cache unavailable:",e)}
+}
+let lingoSearchSequence=0;
+function loadFamilyInBackground(query,entry,sequence){
+ const key=normalize(query);
+ const cached=readFamilyCache(key);
+ if(Array.isArray(cached)){
+  if(cached.length&&sequence===lingoSearchSequence){entry.relatedPhrasals=cached;renderResult(entry,query)}
+  return;
+ }
+ callGemini(query,"family").then(familyData=>{
+  const family=familyData.relatedPhrasals||familyData.phrasals||familyData.items||[];
+  if(!Array.isArray(family))return;
+  writeFamilyCache(key,family);
+  if(sequence===lingoSearchSequence&&family.length){
+   entry.relatedPhrasals=family;
+   renderResult(entry,query);
+  }
+ }).catch(error=>console.error("LINGO phrasal family error:",error));
+}
 async function search(){
  const q=normalize($("searchInput").value);
  if(!q){$("searchInput").focus();return}
+ const sequence=++lingoSearchSequence;
  $("result").classList.remove("show");
  $("empty").classList.remove("show");
  showToast("Sözlükte aranıyor…");
- let entry=null;
- // 1) First search the curated, local dictionary database.
- try{
+ const cache=readLingoCache();
+ const cached=cache[q];
+ if(cached&&cached.entry){
+  const entry=cached.entry;
+  renderResult(entry,q);
+  showToast("⚡ Kayıtlı sonuç anında açıldı");
+  const isSingle=/^[a-z]+$/i.test(q)&&!detectTurkish(q);
+  if(isSingle)loadFamilyInBackground(q,entry,sequence);
+  return;
+ }
+ // Fully reviewed starter entries can be shown without waiting for either API.
+ const starterKey=Object.keys(dictionary).find(k=>normalize(k)===q);
+ const starter=starterKey?dictionary[starterKey]:null;
+ if(starter&&Array.isArray(starter.examples)&&starter.examples.length>=4&&Array.isArray(starter.collocations)&&starter.collocations.length>=4){
+  const entry={...starter,direction:detectTurkish(q)?"tr-en":"en-tr"};
+  renderResult(entry,q);
+  writeLingoCache(q,entry);
+  const isSingle=/^[a-z]+$/i.test(q)&&!detectTurkish(q);
+  if(isSingle)loadFamilyInBackground(q,entry,sequence);
+  return;
+ }
+ // Run the dictionary lookup and Gemini enrichment concurrently instead of serially.
+ const dictionaryPromise=(async()=>{
   const response=await fetch(`/api/dictionary?q=${encodeURIComponent(q)}`,{method:"GET",headers:{"Accept":"application/json"},cache:"no-store"});
-  if(response.ok){
-   const data=await response.json();
-   if(data&&data.found){
-    const localKey=Object.keys(dictionary).find(k=>normalize(k)===q||normalize(dictionary[k].word)===q);
-    const local=localKey?dictionary[localKey]:null;
-    const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
-    const apiExamples=Array.isArray(data.examples)?data.examples.map(x=>Array.isArray(x)?x:[x.english||x.en||"",x.turkish||x.tr||""]):[];
-    entry={word:data.word||q,direction:data.direction||"en-tr",pronunciationWord:(data.direction==="tr-en"&&meanings.length)?meanings[0]:(data.word||q),type:data.partOfSpeech||(local&&local.type)||"",meaning:meanings.join(" · ")||(local&&local.meaning)||"Anlam bilgisi bulunamadı.",examples:(local&&local.examples&&local.examples.length)?local.examples:apiExamples,collocations:(local&&local.collocations)||[],relatedPhrasals:data.relatedPhrasals||[]};
-   }
-  }
- }catch(error){console.error("LINGO dictionary API error:",error)}
- // 2) Ask Gemini when the dictionary entry is missing OR incomplete.
- // The dictionary database may know the meaning but have no examples/collocations.
- const needsAI = !entry || !Array.isArray(entry.examples) || entry.examples.length < 4 ||
-                 !Array.isArray(entry.collocations) || entry.collocations.length < 4;
- if(needsAI){
-  try{
-   showToast("Gemini ile örnekler ve eşleşmeler hazırlanıyor…");
-   const aiData=await callGemini(q,"lookup");
-   if(aiData&&aiData.found!==false&&(aiData.word||aiData.meanings||aiData.meaning)){
-    const aiEntry=mapGeminiEntry(aiData,q);
-    if(entry){
-     entry={
-      ...entry,
-      word:entry.word||aiEntry.word,
-      direction:entry.direction||aiEntry.direction,
-      pronunciationWord:entry.pronunciationWord||aiEntry.pronunciationWord,
-      type:entry.type||aiEntry.type,
-      meaning:entry.meaning||aiEntry.meaning,
-      examples:(Array.isArray(entry.examples)&&entry.examples.length>=4)?entry.examples:aiEntry.examples,
-      collocations:(Array.isArray(entry.collocations)&&entry.collocations.length>=4)?entry.collocations:aiEntry.collocations,
-      relatedPhrasals:entry.relatedPhrasals||aiEntry.relatedPhrasals
-     };
-    }else{
-     entry=aiEntry;
-    }
-   }
-  }catch(error){
-   console.error("LINGO Gemini lookup error:",error);
-   showToast("Gemini içeriği alınamadı: "+(error.message||"Lütfen tekrar deneyin."));
+  if(!response.ok)throw new Error(`Dictionary API ${response.status}`);
+  return response.json();
+ })();
+ const aiPromise=callGemini(q,"lookup");
+ const [dictionaryResult,aiResult]=await Promise.allSettled([dictionaryPromise,aiPromise]);
+ let entry=null;
+ if(dictionaryResult.status==="fulfilled"){
+  const data=dictionaryResult.value;
+  if(data&&data.found){
+   const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
+   const localKey=Object.keys(dictionary).find(k=>normalize(k)===q||normalize(dictionary[k].word)===q);
+   const local=localKey?dictionary[localKey]:null;
+   const apiExamples=Array.isArray(data.examples)?data.examples.map(x=>Array.isArray(x)?x:[x.english||x.en||"",x.turkish||x.tr||""]):[];
+   entry={word:data.word||q,direction:data.direction||"en-tr",pronunciationWord:(data.direction==="tr-en"&&meanings.length)?meanings[0]:(data.word||q),type:data.partOfSpeech||(local&&local.type)||"",meaning:meanings.join(" · ")||(local&&local.meaning)||"Anlam bilgisi bulunamadı.",examples:(local&&local.examples&&local.examples.length)?local.examples:apiExamples,collocations:(local&&local.collocations)||[],relatedPhrasals:data.relatedPhrasals||[]};
   }
  }
- // 3) Keep the reviewed starter entries as a final fallback.
- if(!entry){
-  entry=dictionary[q];
-  if(!entry){const key=Object.keys(dictionary).find(k=>normalize(dictionary[k].word)===q);if(key)entry=dictionary[key];}
+ if(aiResult.status==="fulfilled"){
+  const aiData=aiResult.value;
+  if(aiData&&aiData.found!==false&&(aiData.word||aiData.meanings||aiData.meaning)){
+   const aiEntry=mapGeminiEntry(aiData,q);
+   if(entry){
+    entry={...entry,word:entry.word||aiEntry.word,direction:entry.direction||aiEntry.direction,pronunciationWord:entry.pronunciationWord||aiEntry.pronunciationWord,type:entry.type||aiEntry.type,meaning:entry.meaning||aiEntry.meaning,examples:Array.isArray(entry.examples)&&entry.examples.length>=4?entry.examples:aiEntry.examples,collocations:Array.isArray(entry.collocations)&&entry.collocations.length>=4?entry.collocations:aiEntry.collocations,relatedPhrasals:entry.relatedPhrasals||aiEntry.relatedPhrasals};
+   }else entry=aiEntry;
+  }
+ }else{
+  console.error("LINGO Gemini lookup error:",aiResult.reason);
+  if(!entry)showToast("Gemini'ye ulaşılamadı; sözlük sonucu kontrol ediliyor.");
  }
- // 4) For a single English base verb, ask Gemini for its phrasal-verb family.
- const isSingleEnglishWord=/^[a-z]+$/i.test(q)&&!detectTurkish(q);
- if(entry&&isSingleEnglishWord){
-  try{
-   const familyData=await callGemini(q,"family");
-   const family=familyData.relatedPhrasals||familyData.phrasals||familyData.items||[];
-   if(Array.isArray(family)&&family.length)entry={...entry,relatedPhrasals:family};
-  }catch(error){console.error("LINGO Gemini phrasal family error:",error)}
+ if(!entry&&starter)entry={...starter,direction:detectTurkish(q)?"tr-en":"en-tr"};
+ if(sequence!==lingoSearchSequence)return;
+ if(entry){
+  renderResult(entry,q);
+  if(Array.isArray(entry.examples)&&entry.examples.length>=4&&Array.isArray(entry.collocations)&&entry.collocations.length>=4)writeLingoCache(q,entry);
+  const isSingle=/^[a-z]+$/i.test(q)&&!detectTurkish(q);
+  if(isSingle)loadFamilyInBackground(q,entry,sequence);
+  return;
  }
- if(entry){renderResult(entry,q);return}
  const direction=detectTurkish(q)?"Türkçe → İngilizce":"İngilizce → Türkçe";
  $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için sözlük sonucu bulunamadı.<br><br><span style="font-size:12px">Arama yönü: ${direction}. Biraz farklı yazımla tekrar deneyebilirsin.</span>`;
  $("empty").classList.add("show");
