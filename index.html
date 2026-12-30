@@ -238,9 +238,11 @@ function renderResult(entry,query){
    return `<div class="example"><div class="example-en">${highlighted}</div><div class="example-tr">${escapeHTML(tr||"")}</div></div>`;
  }).join("");
 
+ // Her dizi elemanı ayrı bir anlam grubudur; grup içindeki eş anlamlar
+ // virgülle birlikte tutulur. Tek bir metni nokta/virgülden bölmeyiz.
  const meaningItems=Array.isArray(entry.meaning)
-  ? entry.meaning.filter(Boolean).map(x=>String(x).trim()).filter(Boolean)
-  : String(entry.meaning||"").split(/\s*·\s*|\s*;\s*/).map(x=>x.trim()).filter(Boolean);
+  ? entry.meaning.map(x=>String(x||"").trim()).filter(Boolean)
+  : [String(entry.meaning||"").trim()].filter(Boolean);
  const meaningHTML=meaningItems.length>1
   ? `<ol class="meaning-list">${meaningItems.map(item=>`<li>${escapeHTML(item)}</li>`).join("")}</ol>`
   : escapeHTML(meaningItems[0]||"Anlam bilgisi bulunamadı.");
@@ -291,7 +293,7 @@ function mapGeminiEntry(data,query){
   direction:data.direction||(detectTurkish(query)?"tr-en":"en-tr"),
   pronunciationWord:data.pronunciationWord||(data.direction==="tr-en"&&meanings.length?meanings[0]:(data.word||query)),
   type:data.partOfSpeech||data.type||"",
-  meaning:meanings.join(" · ")||data.meaning||"Anlam bilgisi bulunamadı.",
+  meaning:meanings.length>1?meanings:(meanings[0]||data.meaning||"Anlam bilgisi bulunamadı."),
   examples,
   collocations:Array.isArray(data.collocations)?data.collocations:[],
   relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
