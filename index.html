@@ -248,10 +248,25 @@ try{
  if(aiData&&aiData.found===true){
   const aiEntry=mapGeminiEntry(aiData,q);
   if(entry){
+   const currentMeanings = Array.isArray(entry.meaning)
+    ? entry.meaning.map(x=>String(x||"").trim()).filter(Boolean)
+    : (entry.meaning && entry.meaning !== "Anlam bilgisi bulunamadı."
+        ? [String(entry.meaning).trim()]
+        : []);
+   const aiMeanings = Array.isArray(aiEntry.meaning)
+    ? aiEntry.meaning.map(x=>String(x||"").trim()).filter(Boolean)
+    : (aiEntry.meaning && aiEntry.meaning !== "Anlam bilgisi bulunamadı."
+        ? [String(aiEntry.meaning).trim()]
+        : []);
+
    entry={
     ...entry,
-    examples:aiEntry.examples.length?aiEntry.examples:entry.examples,
-    collocations:aiEntry.collocations.length?aiEntry.collocations:entry.collocations
+    // Preserve dictionary meanings when present; use Gemini meanings
+    // when the database record has no usable translation.
+    meaning: currentMeanings.length ? currentMeanings : aiMeanings,
+    type: entry.type || aiEntry.type || "",
+    examples: aiEntry.examples.length ? aiEntry.examples : entry.examples,
+    collocations: aiEntry.collocations.length ? aiEntry.collocations : entry.collocations
    };
   }else{
    entry=aiEntry;
