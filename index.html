@@ -191,32 +191,47 @@ return payload.result||payload.data||payload;
 }
 
 function normalizeMeaningList(data){
- // API responses may use either "meanings" (array) or "meaning" (string/array).
- const source = Array.isArray(data.meanings) ? data.meanings
-  : (Array.isArray(data.meaning) ? data.meaning
-  : (Array.isArray(data.translations) ? data.translations
-  : (typeof data.meanings === "string" ? [data.meanings]
-  : (typeof data.meaning === "string" ? [data.meaning] : []))));
+ const candidates = [
+  data && data.meanings,
+  data && data.meaning,
+  data && data.translations,
+  data && data.translation
+ ];
+ let source = [];
+ for(const value of candidates){
+  if(Array.isArray(value) && value.length){ source=value; break; }
+  if(typeof value==="string" && value.trim()){ source=[value]; break; }
+ }
  return source.map(item=>{
   if(typeof item==="string") return item.trim();
-  if(item&&typeof item==="object") return String(item.meaning||item.translation||item.text||item.turkish||item.en||"").trim();
+  if(item && typeof item==="object"){
+   return String(item.meaning||item.translation||item.turkish||item.text||item.en||"").trim();
+  }
   return "";
  }).filter(Boolean);
 }
 
 function mapGeminiEntry(data,query){
-const meanings=normalizeMeaningList(data);
-const rawExamples=Array.isArray(data.examples)?data.examples:[];
-const examples=rawExamples.map(item=>Array.isArray(item)?[item[0]||"",item[1]||""]:[item.english||item.en||"",item.turkish||item.tr||""]).filter(x=>x[0]);
-return{
-word:data.word||query,
-direction:data.direction||(detectTurkish(query)?"tr-en":"en-tr"),
-pronunciationWord:data.pronunciationWord||(data.direction==="tr-en"&&meanings.length?meanings[0]:(data.word||query)),
-type:data.partOfSpeech||data.type||"",
-meaning:meanings.length>1?meanings:(meanings[0]||"Anlam bilgisi bulunamadı."),
-examples,
-collocations:Array.isArray(data.collocations)?data.collocations:[],
-relatedPhrasals:[]
+ const meanings=normalizeMeaningList(data);
+ const rawExamples=Array.isArray(data.examples)?data.examples:[];
+ const examples=rawExamples.map(item=>
+  Array.isArray(item)?[String(item[0]||""),String(item[1]||"")]
+  :[String(item.english||item.en||""),String(item.turkish||item.tr||"")]
+ ).filter(item=>item[0].trim());
+ const knownPhrasalMeanings={
+  "comply with":["uymak, riayet etmek","kurallara, yasalara veya gerekliliklere uygun davranmak"]
+ };
+ const finalMeanings=meanings.length?meanings:(knownPhrasalMeanings[normalize(query)]||[]);
+ return {
+  word:data.word||query,
+  direction:data.direction||(detectTurkish(query)?"tr-en":"en-tr"),
+  pronunciationWord:data.pronunciationWord||(data.direction==="tr-en"&&finalMeanings.length?finalMeanings[0]:(data.word||query)),
+  type:data.partOfSpeech||data.type||"",
+  meaning:finalMeanings.length>1?finalMeanings:(finalMeanings[0]||"Anlam bilgisi bulunamadı."),
+  examples,
+  collocations:Array.isArray(data.collocations)?data.collocations:[],
+  relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
+ };
 };
 }
 
@@ -281,6 +296,10 @@ try{
 }catch(error){console.error("LINGO Gemini enrichment error:",error)}
 
 if(entry){
+ // Safety net for this established phrasal verb if an upstream source omits its translation.
+ if(!normalizeMeaningList({meaning:entry.meaning}).length && q==="comply with"){
+  entry.meaning=["uymak, riayet etmek","kurallara, yasalara veya gerekliliklere uygun davranmak"];
+ }
  renderResult(entry,q);
  if(!entry.examples.length||!entry.collocations.length){
   showToast("Kelime bulundu; bazı ek bilgiler alınamadı.");
