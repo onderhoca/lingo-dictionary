@@ -47,28 +47,13 @@ function formatEnglish(word) {
   };
 }
 function formatTurkish(word, matches) {
-  const synonyms = [];
-  // For each English equivalent, collect its dictionary synonyms for Turkish-to-English searches.
-  for (const match of matches.slice(0, 12)) {
-    const key = normalize(match);
-    const entry = dictionary.english_entries[key];
-    for (const item of (entry && entry.synonyms) || []) {
-      const synonym = item && (typeof item === "string" ? item : item.word);
-      if (synonym && !matches.some(m => normalize(m) === normalize(synonym)) &&
-          !synonyms.some(s => normalize(s) === normalize(synonym))) {
-        synonyms.push(synonym);
-      }
-      if (synonyms.length >= 12) break;
-    }
-    if (synonyms.length >= 12) break;
-  }
   return {
     word,
     direction: "tr-en",
     partOfSpeech: "",
     meanings: matches.slice(0, 30),
     examples: [],
-    synonyms: synonyms.slice(0, 12)
+    synonyms: []
   };
 }
 module.exports = async function handler(req, res) {
