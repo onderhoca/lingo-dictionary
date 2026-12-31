@@ -1,127 +1,175 @@
 
-// LINGO dictionary API - diagnostic-safe recovery build
+// LINGO dictionary API: English/Turkish lookup + phrasal-verb discovery.
+
+const dictionary = require("../lingo_dictionary_core.json");
+const phrasalVerbs = require("../phrasal_verbs.json");
+
 function normalize(value) {
-  return String(value || "").normalize("NFC").trim().toLocaleLowerCase("tr-TR").replace(/\s+/g, " ");
+  return String(value || "")
+    .normalize("NFC")
+    .trim()
+    .toLocaleLowerCase("tr-TR")
+    .replace(/\s+/g, " ");
+}
+
+function cleanMeanings(entry) {
+  const out = [];
+
+  for (const sense of (entry?.senses || [])) {
+    for (const meaning of (sense?.meanings || [])) {
+      if (meaning && !out.includes(meaning)) {
+        out.push(meaning);
+      }
+    }
+  }
+
+  return out;
+}
+
+function relatedPhrasals(query) {
+  const q = normalize(query);
+
+  if (!q || q.includes(" ")) return [];
+
+  return Object.values(phrasalVerbs)
+    .filter(item =>
+      item &&
+      typeof item.word === "string" &&
+      item.word.toLocaleLowerCase("tr-TR").startsWith(q + " ")
+    )
+    .sort((a, b) => a.word.localeCompare(b.word))
+    .map(item => ({
+      word: item.word,
+      meanings: Array.isArray(item.meanings) ? item.meanings : []
+    }));
+}
+
+function formatPhrasal(item) {
+  return {
+    word: item.word,
+    direction: "en-tr",
+    partOfSpeech: "Phrasal Verb",
+    meanings: Array.isArray(item.meanings) ? item.meanings : [],
+    examples: [],
+    synonyms: [],
+    isPhrasal: true
+  };
+}
+
+function formatEnglish(word) {
+  const entry = dictionary.english_entries?.[word];
+
+  if (!entry) return null;
+
+  return {
+    word: entry.word || word,
+    direction: "en-tr",
+    partOfSpeech: entry.part_of_speech || "",
+    meanings: cleanMeanings(entry),
+    examples: [],
+    synonyms: (Array.isArray(entry.synonyms) ? entry.synonyms : [])
+      .map(x => typeof x === "string" ? x : x?.word)
+      .filter(Boolean)
+      .slice(0, 12)
+  };
+}
+
+function formatTurkish(word, matches) {
+  return {
+    word,
+    direction: "tr-en",
+    partOfSpeech: "",
+    meanings: matches.slice(0, 30),
+    examples: [],
+    synonyms: []
+  };
 }
 
 module.exports = async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader(
+    "Cache-Control",
+    "public, s-maxage=3600, stale-while-revalidate=86400"
+  );
 
-  let stage = "request-validation";
-  try {
-    if (req.method !== "GET") {
-      res.setHeader("Allow", "GET");
-      return res.status(405).json({ error: "Method not allowed" });
-    }
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ error: "Method not allowed" });
+  }
 
-    const rawQuery = typeof req.query?.q === "string" ? req.query.q : "";
-    const query = normalize(rawQuery);
-    if (!query) return res.status(400).json({ error: "q parameter is required" });
-    if (query.length > 80) return res.status(400).json({ error: "Search term is too long" });
+  const rawQuery = typeof req.query.q === "string" ? req.query.q : "";
+  const query = normalize(rawQuery);
 
-    stage = "load-dictionary-json";
-    const dictionary = require("../lingo_dictionary_core.json");
-    stage = "load-phrasal-json";
-    const phrasalVerbs = require("../phrasal_verbs.json");
+  if (!query) {
+    return res.status(400).json({ error: "q parameter is required" });
+  }
 
-    if (!dictionary || typeof dictionary !== "object") throw new Error("Dictionary JSON did not load as an object");
-    if (!phrasalVerbs || typeof phrasalVerbs !== "object") throw new Error("Phrasal JSON did not load as an object");
+  if (query.length > 80) {
+    return res.status(400).json({ error: "Search term is too long" });
+  }
 
-    const englishEntries = dictionary.english_entries || {};
-    const turkishIndex = dictionary.turkish_to_english_index || {};
+  // Exact phrasal-verb lookup.
+  const phrasal = phrasalVerbs[query];
 
-    function cleanMeanings(entry) {
-      const out = [];
-      for (const sense of (Array.isArray(entry?.senses) ? entry.senses : [])) {
-        for (const meaning of (Array.isArray(sense?.meanings) ? sense.meanings : [])) {
-          if (meaning && !out.includes(meaning)) out.push(meaning);
-        }
-      }
-      return out;
-    }
-
-    function relatedPhrasals(base) {
-      const q = normalize(base);
-      if (!q || q.includes(" ")) return [];
-      return Object.values(phrasalVerbs)
-        .filter(item => item && typeof item.word === "string" && item.word.startsWith(q + " "))
-        .sort((a, b) => a.word.localeCompare(b.word))
-        .map(item => ({ word: item.word, meanings: Array.isArray(item.meanings) ? item.meanings : [] }));
-    }
-
-    function formatPhrasal(item) {
-      return {
-        word: item.word,
-        direction: "en-tr",
-        partOfSpeech: "Phrasal Verb",
-        meanings: Array.isArray(item.meanings) ? item.meanings : [],
-        examples: [],
-        synonyms: [],
-        isPhrasal: true
-      };
-    }
-
-    function formatEnglish(word) {
-      const entry = englishEntries[word];
-      if (!entry) return null;
-      const synonyms = Array.isArray(entry.synonyms)
-        ? entry.synonyms.map(x => typeof x === "string" ? x : x?.word).filter(Boolean).slice(0, 12)
-        : [];
-      return {
-        word: entry.word || word,
-        direction: "en-tr",
-        partOfSpeech: entry.part_of_speech || "",
-        meanings: cleanMeanings(entry),
-        examples: [],
-        synonyms
-      };
-    }
-
-    stage = "dictionary-lookup";
-    const phrasal = phrasalVerbs[query];
-    if (phrasal) {
-      return res.status(200).json({ found: true, ...formatPhrasal(phrasal), relatedPhrasals: relatedPhrasals(query.split(" ")[0]) });
-    }
-
-    const english = formatEnglish(query);
-    if (english) {
-      return res.status(200).json({ found: true, ...english, relatedPhrasals: relatedPhrasals(query) });
-    }
-
-    let matches = turkishIndex[query] || turkishIndex[query.replace(/[.!?,;:]+$/g, "")];
-    if (!matches) {
-      const key = Object.keys(turkishIndex).find(k => normalize(k) === query);
-      if (key) matches = turkishIndex[key];
-    }
-
-    if (Array.isArray(matches) && matches.length) {
-      return res.status(200).json({
-        found: true,
-        word: rawQuery.trim(),
-        direction: "tr-en",
-        partOfSpeech: "",
-        meanings: matches.slice(0, 30),
-        examples: [],
-        synonyms: [],
-        relatedPhrasals: []
-      });
-    }
-
-    const related = relatedPhrasals(query);
-    if (related.length) {
-      return res.status(200).json({ found: false, query: rawQuery.trim(), relatedPhrasals: related, message: "Bu fiille başlayan phrasal verb kalıpları bulundu." });
-    }
-
-    return res.status(200).json({ found: false, query: rawQuery.trim(), relatedPhrasals: [], message: "Bu kelime sözlük veri tabanında bulunamadı." });
-
-  } catch (error) {
-    console.error("LINGO_DICTIONARY_API_ERROR", { stage, message: error?.message, stack: error?.stack });
-    return res.status(500).json({
-      found: false,
-      diagnostic: "LINGO_API_ERROR",
-      stage,
-      error: String(error?.message || error || "Unknown error")
+  if (phrasal) {
+    return res.status(200).json({
+      found: true,
+      ...formatPhrasal(phrasal),
+      relatedPhrasals: relatedPhrasals(query.split(" ")[0])
     });
   }
+
+  // Exact English headword lookup.
+  const english = formatEnglish(query);
+
+  if (english) {
+    return res.status(200).json({
+      found: true,
+      ...english,
+      relatedPhrasals: relatedPhrasals(query)
+    });
+  }
+
+  // Turkish-to-English reverse index.
+  const index = dictionary.turkish_to_english_index || {};
+
+  let matches =
+    index[query] ||
+    index[query.replace(/[.!?,;:]+$/g, "")];
+
+  if (!matches) {
+    const key = Object.keys(index).find(
+      k => normalize(k) === query
+    );
+
+    if (key) matches = index[key];
+  }
+
+  if (Array.isArray(matches) && matches.length) {
+    return res.status(200).json({
+      found: true,
+      ...formatTurkish(rawQuery.trim(), matches),
+      relatedPhrasals: []
+    });
+  }
+
+  // Show phrasal-verb family even if the base verb
+  // is not a standalone dictionary headword.
+  const related = relatedPhrasals(query);
+
+  if (related.length) {
+    return res.status(200).json({
+      found: false,
+      query: rawQuery.trim(),
+      relatedPhrasals: related,
+      message: "Bu fiille başlayan phrasal verb kalıpları bulundu."
+    });
+  }
+
+  return res.status(200).json({
+    found: false,
+    query: rawQuery.trim(),
+    relatedPhrasals: [],
+    message: "Bu kelime sözlük veri tabanında bulunamadı."
+  });
 };
