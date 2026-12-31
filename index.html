@@ -52,10 +52,6 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;ma
 .example-tr{font-size:13px;line-height:1.65;color:#77758f;margin-top:6px}
 .pronunciation{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
 .pronunciation button{border:1px solid #dcd8ff;background:#f5f3ff;color:var(--purple);padding:10px 13px;border-radius:11px;font-size:12px;font-weight:850;flex:1;min-width:145px}
-.synonyms{background:linear-gradient(135deg,#f2efff 0%,#faf8ff 100%);border:1px solid #e2dcff;border-radius:16px;padding:15px 16px;margin-top:17px;box-shadow:0 5px 16px rgba(81,70,216,.055)}
-.synonyms .section-title{margin:0 0 11px;color:#5146d8}
-.synonym-list{display:flex;flex-wrap:wrap;gap:9px}
-.synonym-chip{background:rgba(255,255,255,.96);border:1px solid #ddd6ff;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:750;color:#4336a8}
 .collocations{background:linear-gradient(135deg,#eaf8f4 0%,#f1fbf8 100%);border:1px solid #d2eee5;border-radius:16px;padding:15px 16px;margin-top:17px;box-shadow:0 5px 16px rgba(8,125,112,.055)}
 .collocations .section-title{margin:0 0 11px;color:#087d70}
 .collocation-list{display:flex;flex-wrap:wrap;gap:9px}
@@ -228,13 +224,10 @@ const meaningHTML=meaningItems.length>1
 ?`<ol class="meaning-list">${meaningItems.map(item=>`<li>${escapeHTML(item)}</li>`).join("")}</ol>`
 :escapeHTML(meaningItems[0]||"Anlam bilgisi bulunamadı.");
 
-const synonyms=(Array.isArray(entry.synonyms)?entry.synonyms:[]).map(x=>String(x||"").trim()).filter(Boolean);
-const synonymsHTML=synonyms.length?`<div class="synonyms"><div class="section-title">🔄 Synonyms · Eş anlamlılar</div><div class="synonym-list">${synonyms.map(x=>`<span class="synonym-chip">${escapeHTML(x)}</span>`).join("")}</div></div>`:"";
 const collocations=(entry.collocations||[]).map(x=>`<span class="collocation-chip">${escapeHTML(x)}</span>`).join("");
 $("result").innerHTML=`<div class="word-head"><div><h2 class="word-title">${escapeHTML(entry.word)}</h2><div class="word-meta">${escapeHTML(entry.type||"")}</div></div></div>
 <div class="pronunciation"><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-GB')">🇬🇧 UK Telaffuzu · Dinle</button><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-US')">🇺🇸 US Telaffuzu · Dinle</button></div>
 <div class="meaning"><div class="meaning-label">${entry.direction==="tr-en"?"İngilizce karşılıkları":"Türkçe anlamları"}</div><div class="meaning-text">${meaningHTML}</div></div>
-${synonymsHTML}
 ${collocations?`<div class="collocations"><div class="section-title">🔗 Collocations · Kelime eşleşmeleri</div><div class="collocation-list">${collocations}</div></div>`:""}
 ${examples}
 <button id="addWord" class="search-btn" style="margin-top:16px;padding:12px 17px;border-radius:11px">＋ Kelime Defterime Ekle</button>`;
@@ -308,7 +301,6 @@ try{
       meaning:meanings.length?meanings:"Anlam bilgisi bulunamadı.",
       examples:apiExamples,
       collocations:Array.isArray(data.collocations)?data.collocations:[],
-      synonyms:Array.isArray(data.synonyms)?data.synonyms:[],
       relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
     };
 
