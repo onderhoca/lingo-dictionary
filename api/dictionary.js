@@ -74,6 +74,31 @@ function formatEnglish(word) {
   };
 }
 
+function synonymsForEnglishMatches(matches) {
+  const englishEntries = dictionary.english_entries || {};
+  const out = [];
+
+  for (const match of matches) {
+    const key = normalize(match);
+    let entry = englishEntries[key];
+
+    if (!entry) {
+      const foundKey = Object.keys(englishEntries).find(k => normalize(k) === key);
+      if (foundKey) entry = englishEntries[foundKey];
+    }
+
+    const items = Array.isArray(entry?.synonyms) ? entry.synonyms : [];
+    for (const item of items) {
+      const synonym = typeof item === "string" ? item : item?.word;
+      if (typeof synonym === "string" && synonym.trim() && !out.includes(synonym.trim())) {
+        out.push(synonym.trim());
+      }
+    }
+  }
+
+  return out.slice(0, 12);
+}
+
 function formatTurkish(word, matches) {
   return {
     word,
@@ -81,7 +106,7 @@ function formatTurkish(word, matches) {
     partOfSpeech: "",
     meanings: matches.slice(0, 30),
     examples: [],
-    synonyms: []
+    synonyms: synonymsForEnglishMatches(matches)
   };
 }
 
