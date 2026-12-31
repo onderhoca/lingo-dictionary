@@ -1,5 +1,4 @@
 
-// LINGO dictionary API: robust English/Turkish lookup + phrasal verbs.
 const dictionary = require("../lingo_dictionary_core.json");
 const phrasalData = require("../phrasal_verbs.json");
 
@@ -18,26 +17,39 @@ const phrasalVerbs =
     : phrasalData;
 
 const phrasalLookup = new Map(
-  Object.entries(phrasalVerbs || {}).map(([key, item]) => [
-    normalize(key), item
-  ])
+  Object.entries(phrasalVerbs || {})
+    .map(([key, item]) => [normalize(key), item])
 );
 
-const englishLookup = new Map(
-  Object.entries(dictionary.english_entries || {}).map(([key, item]) => [
-    normalize(key), item
-  ])
-);
+const englishEntries = dictionary.english_entries || {};
+const englishExactLookup = new Map(Object.entries(englishEntries));
+const englishLookup = new Map();
+const englishPairs = Object.entries(englishEntries);
+
+// Önce küçük harfle kayıtlı genel kelimeler.
+for (const [key, item] of englishPairs) {
+  if (key === normalize(key)) {
+    englishLookup.set(normalize(key), { key, item });
+  }
+}
+
+// Genel kelime yoksa büyük harfli kayıtları ekle.
+for (const [key, item] of englishPairs) {
+  const normalizedKey = normalize(key);
+  if (!englishLookup.has(normalizedKey)) {
+    englishLookup.set(normalizedKey, { key, item });
+  }
+}
 
 const turkishIndex = dictionary.turkish_to_english_index || {};
 const turkishLookup = new Map(
-  Object.entries(turkishIndex).map(([key, value]) => [
-    normalize(key), value
-  ])
+  Object.entries(turkishIndex)
+    .map(([key, value]) => [normalize(key), value])
 );
 
 function cleanMeanings(entry) {
   const out = [];
+
   for (const sense of (entry.senses || [])) {
     for (const meaning of (sense.meanings || [])) {
       if (
@@ -49,6 +61,7 @@ function cleanMeanings(entry) {
       }
     }
   }
+
   return out;
 }
 
@@ -136,7 +149,7 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  // 1. Exact phrasal verb lookup
+  // 1. Phrasal verb araması.
   const phrasal = phrasalLookup.get(query);
 
   if (phrasal) {
@@ -146,23 +159,41 @@ module.exports = async function handler(req, res) {
       relatedPhrasals: relatedPhrasals(
         query.split(" ")[0]
       ),
-      dictionaryVersion: "lingo-phrasals-v2"
+      dictionaryVersion: "lingo-phrasals-v3"
     });
   }
 
-  // 2. Exact English word lookup
-  const english = englishLookup.get(query);
+  // 2. Tam yazım eşleşmesi.
+  const exactEnglish = englishExactLookup.get(
+    rawQuery.trim().normalize("NFC")
+  );
 
-  if (english) {
+  if (exactEnglish) {
     return res.status(200).json({
       found: true,
-      ...formatEnglish(query, english),
+      ...formatEnglish(rawQuery.trim(), exactEnglish),
       relatedPhrasals: relatedPhrasals(query),
-      dictionaryVersion: "lingo-core-v2"
+      dictionaryVersion: "lingo-core-v3"
     });
   }
 
-  // 3. Turkish to English lookup
+  // 3. Büyük-küçük harf duyarsız arama.
+  // Genel kelime, özel isimden önceliklidir.
+  const englishRecord = englishLookup.get(query);
+
+  if (englishRecord) {
+    return res.status(200).json({
+      found: true,
+      ...formatEnglish(
+        englishRecord.key,
+        englishRecord.item
+      ),
+      relatedPhrasals: relatedPhrasals(query),
+      dictionaryVersion: "lingo-core-v3"
+    });
+  }
+
+  // 4. Türkçe-İngilizce arama.
   let matches = turkishLookup.get(query);
 
   if (!matches) {
@@ -176,11 +207,11 @@ module.exports = async function handler(req, res) {
       found: true,
       ...formatTurkish(rawQuery.trim(), matches),
       relatedPhrasals: [],
-      dictionaryVersion: "lingo-core-v2"
+      dictionaryVersion: "lingo-core-v3"
     });
   }
 
-  // 4. Show related phrasal verbs for a base verb
+  // 5. Temel fiil için phrasal kontrolü.
   const related = relatedPhrasals(query);
 
   if (related.length) {
