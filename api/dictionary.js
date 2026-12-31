@@ -56,6 +56,25 @@ function formatPhrasal(item) {
   };
 }
 
+function cleanExamples(entry) {
+  const out = [];
+  for (const sense of (entry?.senses || [])) {
+    const source = Array.isArray(sense?.examples_source) ? sense.examples_source : [];
+    for (let i = 0; i < source.length; i++) {
+      const first = source[i];
+      if (typeof first !== "string" || !first.trim()) continue;
+      const second = source[i + 1];
+      // When the source stores an English sentence followed by its Turkish translation,
+      // keep the pair together; otherwise preserve the English example with an empty translation.
+      const hasTurkishTranslation = typeof second === "string" && /[çğıöşüİ]/i.test(second);
+      out.push(hasTurkishTranslation ? [first, second] : [first, ""]);
+      if (hasTurkishTranslation) i++;
+      if (out.length >= 8) return out;
+    }
+  }
+  return out;
+}
+
 function formatEnglish(word) {
   const entry = dictionary.english_entries?.[word];
 
@@ -66,12 +85,30 @@ function formatEnglish(word) {
     direction: "en-tr",
     partOfSpeech: entry.part_of_speech || "",
     meanings: cleanMeanings(entry),
-    examples: [],
+    examples: cleanExamples(entry),
     synonyms: (Array.isArray(entry.synonyms) ? entry.synonyms : [])
       .map(x => typeof x === "string" ? x : x?.word)
       .filter(Boolean)
       .slice(0, 12)
   };
+}
+
+function synonymsForEnglishMatches(matches) {
+  const englishEntries = dictionary.english_entries || {};
+  const out = [];
+  for (const match of matches) {
+    const key = normalize(match);
+    let entry = englishEntries[key];
+    if (!entry) {
+      const foundKey = Object.keys(englishEntries).find(k => normalize(k) === key);
+      if (foundKey) entry = englishEntries[foundKey];
+    }
+    for (const item of (Array.isArray(entry?.synonyms) ? entry.synonyms : [])) {
+      const synonym = typeof item === "string" ? item : item?.word;
+      if (typeof synonym === "string" && synonym.trim() && !out.includes(synonym.trim())) out.push(synonym.trim());
+    }
+  }
+  return out.slice(0, 12);
 }
 
 function formatTurkish(word, matches) {
@@ -81,7 +118,7 @@ function formatTurkish(word, matches) {
     partOfSpeech: "",
     meanings: matches.slice(0, 30),
     examples: [],
-    synonyms: []
+    synonyms: synonymsForEnglishMatches(matches)
   };
 }
 
