@@ -1,4 +1,5 @@
 
+// LINGO dictionary API: case-safe English/Turkish lookup + phrasal verbs.
 const dictionary = require("../lingo_dictionary_core.json");
 const phrasalData = require("../phrasal_verbs.json");
 
@@ -10,46 +11,8 @@ function normalize(value) {
     .replace(/\s+/g, " ");
 }
 
-const phrasalVerbs =
-  phrasalData && phrasalData.entries &&
-  typeof phrasalData.entries === "object"
-    ? phrasalData.entries
-    : phrasalData;
-
-const phrasalLookup = new Map(
-  Object.entries(phrasalVerbs || {})
-    .map(([key, item]) => [normalize(key), item])
-);
-
-const englishEntries = dictionary.english_entries || {};
-const englishExactLookup = new Map(Object.entries(englishEntries));
-const englishLookup = new Map();
-const englishPairs = Object.entries(englishEntries);
-
-// Önce küçük harfle kayıtlı genel kelimeler.
-for (const [key, item] of englishPairs) {
-  if (key === normalize(key)) {
-    englishLookup.set(normalize(key), { key, item });
-  }
-}
-
-// Genel kelime yoksa büyük harfli kayıtları ekle.
-for (const [key, item] of englishPairs) {
-  const normalizedKey = normalize(key);
-  if (!englishLookup.has(normalizedKey)) {
-    englishLookup.set(normalizedKey, { key, item });
-  }
-}
-
-const turkishIndex = dictionary.turkish_to_english_index || {};
-const turkishLookup = new Map(
-  Object.entries(turkishIndex)
-    .map(([key, value]) => [normalize(key), value])
-);
-
 function cleanMeanings(entry) {
   const out = [];
-
   for (const sense of (entry.senses || [])) {
     for (const meaning of (sense.meanings || [])) {
       if (
@@ -61,9 +24,54 @@ function cleanMeanings(entry) {
       }
     }
   }
-
   return out;
 }
+
+const phrasalVerbs = phrasalData && phrasalData.entries &&
+  typeof phrasalData.entries === "object"
+  ? phrasalData.entries
+  : phrasalData;
+
+const phrasalLookup = new Map(
+  Object.entries(phrasalVerbs || {}).map(([key, item]) => [
+    normalize(key), item
+  ])
+);
+
+const englishEntries = dictionary.english_entries || {};
+const englishLookup = new Map();
+
+// Soyadı ve özel ad kayıtlarını genel kelime aramasından çıkar.
+for (const [key, item] of Object.entries(englishEntries)) {
+  const partOfSpeech = String(
+    item && item.part_of_speech || ""
+  ).trim().toLocaleLowerCase("tr-TR");
+
+  const meanings = cleanMeanings(item);
+
+  const surnameOnly = meanings.length > 0 &&
+    meanings.every(value =>
+      /^(bir soyad[ıi]|soyadı|a surname|family name)$/i.test(
+        value.trim()
+      )
+    );
+
+  if (partOfSpeech === "özel ad" || surnameOnly) continue;
+
+  const normalizedKey = normalize(key);
+
+  if (!englishLookup.has(normalizedKey) || key === normalizedKey) {
+    englishLookup.set(normalizedKey, { key, item });
+  }
+}
+
+const turkishIndex = dictionary.turkish_to_english_index || {};
+
+const turkishLookup = new Map(
+  Object.entries(turkishIndex).map(([key, value]) => [
+    normalize(key), value
+  ])
+);
 
 function relatedPhrasals(query) {
   const q = normalize(query);
@@ -74,9 +82,7 @@ function relatedPhrasals(query) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, item]) => ({
       word: item.word || key,
-      meanings: Array.isArray(item.meanings)
-        ? item.meanings
-        : []
+      meanings: Array.isArray(item.meanings) ? item.meanings : []
     }));
 }
 
@@ -85,9 +91,7 @@ function formatPhrasal(key, item) {
     word: item.word || key,
     direction: "en-tr",
     partOfSpeech: "Phrasal Verb",
-    meanings: Array.isArray(item.meanings)
-      ? item.meanings
-      : [],
+    meanings: Array.isArray(item.meanings) ? item.meanings : [],
     examples: [],
     synonyms: [],
     isPhrasal: true
@@ -113,9 +117,7 @@ function formatTurkish(word, matches) {
     word,
     direction: "tr-en",
     partOfSpeech: "",
-    meanings: Array.isArray(matches)
-      ? matches.slice(0, 30)
-      : [],
+    meanings: Array.isArray(matches) ? matches.slice(0, 30) : [],
     examples: [],
     synonyms: []
   };
@@ -127,13 +129,11 @@ module.exports = async function handler(req, res) {
 
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
-    return res.status(405).json({
-      error: "Method not allowed"
-    });
+    return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const rawQuery =
-    typeof req.query.q === "string" ? req.query.q : "";
+  const rawQuery = typeof req.query.q === "string"
+    ? req.query.q : "";
 
   const query = normalize(rawQuery);
 
@@ -149,51 +149,32 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  // 1. Phrasal verb araması.
+  // 1. Tam phrasal verb araması.
   const phrasal = phrasalLookup.get(query);
 
   if (phrasal) {
     return res.status(200).json({
       found: true,
       ...formatPhrasal(query, phrasal),
-      relatedPhrasals: relatedPhrasals(
-        query.split(" ")[0]
-      ),
+      relatedPhrasals: relatedPhrasals(query.split(" ")[0]),
       dictionaryVersion: "lingo-phrasals-v3"
     });
   }
 
-  // 2. Tam yazım eşleşmesi.
-  const exactEnglish = englishExactLookup.get(
-    rawQuery.trim().normalize("NFC")
-  );
-
-  if (exactEnglish) {
-    return res.status(200).json({
-      found: true,
-      ...formatEnglish(rawQuery.trim(), exactEnglish),
-      relatedPhrasals: relatedPhrasals(query),
-      dictionaryVersion: "lingo-core-v3"
-    });
-  }
-
-  // 3. Büyük-küçük harf duyarsız arama.
-  // Genel kelime, özel isimden önceliklidir.
+  // 2. Büyük-küçük harf duyarsız genel İngilizce araması.
+  // Büyük harfle yazılması kelimeyi otomatik olarak özel ad yapmaz.
   const englishRecord = englishLookup.get(query);
 
   if (englishRecord) {
     return res.status(200).json({
       found: true,
-      ...formatEnglish(
-        englishRecord.key,
-        englishRecord.item
-      ),
+      ...formatEnglish(englishRecord.key, englishRecord.item),
       relatedPhrasals: relatedPhrasals(query),
       dictionaryVersion: "lingo-core-v3"
     });
   }
 
-  // 4. Türkçe-İngilizce arama.
+  // 3. Türkçe-İngilizce ters arama.
   let matches = turkishLookup.get(query);
 
   if (!matches) {
@@ -211,7 +192,7 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  // 5. Temel fiil için phrasal kontrolü.
+  // 4. Fiille başlayan phrasal verb kalıpları.
   const related = relatedPhrasals(query);
 
   if (related.length) {
