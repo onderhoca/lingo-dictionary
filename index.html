@@ -181,7 +181,7 @@ function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("sh
 function renderResult(entry,query){
 const target=entry.word;
 // Seslendirme hedefi her zaman yalnızca İngilizce kelime/ifade olmalı.
-const isTurkishSearch = detectTurkish(query);
+const isTurkishSearch = entry.direction === "tr-en" || detectTurkish(query);
 let pronunciationTarget = String(entry.word || query).trim();
 
 if (isTurkishSearch) {
@@ -192,7 +192,7 @@ if (isTurkishSearch) {
 
   // İngilizce karşılığı, Türkçe açıklamasından ayır.
   const parts = candidateSource
-    .split(/\s+[—–-]\s+|\s*[|;,/]\s*/)
+    .split(/\s+[—–-]\s+|\s*[|;]\s*/)
     .map(part => part.replace(/\s*\([^)]*\)\s*$/, "").trim())
     .filter(Boolean);
 
@@ -281,8 +281,6 @@ try{
 
   const data=await response.json();
 
-  const isTrToEn=detectTurkish(q);
-
   if(data&&data.found){
     const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
     const apiExamples=Array.isArray(data.examples)
@@ -291,9 +289,9 @@ try{
 
     const entry={
       word:data.word||q,
-      direction:data.direction||(isTrToEn?"tr-en":"en-tr"),
-      pronunciationWord:isTrToEn
-        ?String(data.pronunciationWord||meanings[0]||"").split(/\s+[—–-]\s+/)[0].split(/[;,/]/)[0].trim()
+      direction:data.direction||(detectTurkish(q)?"tr-en":"en-tr"),
+      pronunciationWord:data.direction==="tr-en"
+        ?String(data.pronunciationWord||meanings[0]||"").split(/\s+[—–-]\s+/)[0].trim()
         :(data.word||q),
       type:data.partOfSpeech||"",
       meaning:meanings.length?meanings:"Anlam bilgisi bulunamadı.",
@@ -302,23 +300,18 @@ try{
       relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
     };
 
-    // Eksik örnek veya collocation varsa AI ile tamamla; sözlük veritabanındaki
-    // doğrulanmış karşılıkları ve phrasal verb anlamlarını değiştirme.
-    if(entry.examples.length===0 || entry.collocations.length===0){
+    // Phrasal verb kayıtlarında temel JSON anlamları korunur.
+    // Örnek cümle yoksa mevcut AI uç noktasından yalnızca örnek/collocation desteği alınır.
+    if(data.isPhrasal && entry.examples.length===0){
       try{
         const aiData=await callGemini(q,"lookup");
         const aiExamples=Array.isArray(aiData.examples)
           ?aiData.examples.map(x=>Array.isArray(x)?[x[0]||"",x[1]||""]:[x.english||x.en||"",x.turkish||x.tr||""]).filter(x=>x[0])
           :[];
-        if(!entry.examples.length && aiExamples.length) entry.examples=aiExamples;
-        if(!entry.collocations.length && Array.isArray(aiData.collocations)) entry.collocations=aiData.collocations.filter(Boolean);
-        // Türkçe aramada seslendirme için AI'nin ilk İngilizce karşılığını kullan.
-        if(isTrToEn && !entry.pronunciationWord && Array.isArray(aiData.meanings) && aiData.meanings.length){
-          entry.pronunciationWord=String(aiData.meanings[0]).split(/[;,/]/)[0].trim();
-        }
-        if(!entry.type && aiData.partOfSpeech) entry.type=aiData.partOfSpeech;
+        if(aiExamples.length) entry.examples=aiExamples;
+        if(!entry.collocations.length && Array.isArray(aiData.collocations)) entry.collocations=aiData.collocations;
       }catch(aiError){
-        console.warn("Example/collocation enrichment unavailable:",aiError);
+        console.warn("Phrasal example enrichment unavailable:",aiError);
       }
     }
 
@@ -326,20 +319,7 @@ try{
     return;
   }
 
-  // Veritabanında bulunmayan kelimeler için AI fallback. Bu özellikle
-  // Türkçe → İngilizce aramalarda karşılık, örnek ve collocation sağlar.
-  try{
-    const aiData=await callGemini(q,"lookup");
-    if(aiData&&aiData.found){
-      const entry=mapGeminiEntry(aiData,q);
-      renderResult(entry,q);
-      return;
-    }
-  }catch(aiError){
-    console.warn("AI dictionary fallback unavailable:",aiError);
-  }
-
-  const direction=isTrToEn?"Türkçe → İngilizce":"İngilizce → Türkçe";
+  const direction=detectTurkish(q)?"Türkçe → İngilizce":"İngilizce → Türkçe";
   $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için sözlük sonucu bulunamadı.<br><br><span style="font-size:12px">Arama yönü: ${direction}. Kelimenin yazımını kontrol edip tekrar deneyebilirsin.</span>`;
   $("empty").classList.add("show");
 
