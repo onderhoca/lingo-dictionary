@@ -83,6 +83,21 @@ Detect the input language automatically.
 CORE GOAL:
 Give a useful learner's dictionary entry, not an exhaustive thesaurus or a long list of tiny variations. Prefer a concise set of genuinely distinct, common and exam-relevant meanings.
 
+PHRASAL VERB RULES (IMPORTANT):
+- If the search term is a phrasal verb or multi-word verb expression (for example "take off", "put off", "see off", "come across", "get over"), treat the COMPLETE expression as the headword.
+- Do not replace it with, or explain it as, the base verb alone.
+- Give the established Turkish meanings of that exact expression.
+- Keep genuinely different senses separate, but group close Turkish synonyms within one meaning item.
+- Every example sentence must use the searched phrasal verb itself, or a grammatically correct inflected form of it. Do not give examples that use only the base verb.
+- Match each example to the corresponding meaning exactly.
+- For "take off" meaning "havalanmak", use an aircraft or flight context.
+- For "take off" meaning "çıkarmak", use clothing or an item being removed.
+- For "take off" meaning "hızla gelişmek/başarı kazanmak", use a business, career or trend context.
+- Do not confuse similar expressions such as "see off", "see through" and "see to".
+- Provide up to 6 natural collocations containing the complete expression or a natural grammatical form of it.
+- Never show a phrasal-family list such as "take apart / take away / take back" as a substitute for examples.
+- Return meanings, examples and collocations for the exact searched expression.
+
 IF THE INPUT IS ENGLISH:
 - List the important, distinct Turkish senses of the word.
 - Do not create a separate meaning item for every near-synonym or slightly different wording.
@@ -92,13 +107,7 @@ IF THE INPUT IS ENGLISH:
 - Do not list rare, obsolete, highly technical or marginal meanings unless they are important for YDS/YÖKDİL.
 - Avoid repeating the same meaning with different Turkish words.
 - Include important literal and figurative senses where relevant, but do not split them unless the meaning actually changes.
-- Each item should be short and clear, for example:
-  "Koşmak, hızlı hareket etmek"
-  "İşletmek, çalıştırmak (bir makineyi veya sistemi)"
-  "Yönetmek, idare etmek (bir işletmeyi veya kurumu)"
-  "Sürmek, devam etmek (bir süreç veya etkinlik)"
-  "Geçerli olmak, uygulanmak (bir kural veya sözleşme)"
-  "Aday olmak, yarışmak (bir seçimde)"
+- Each item should be short and clear.
 
 IF THE INPUT IS TURKISH:
 - Provide multiple accurate English equivalents when they genuinely exist.
@@ -124,17 +133,19 @@ EXAMPLE RULE:
 - Give an accurate Turkish translation for every example.
 - Use natural English at CEFR B2 level or below.
 - Do not use an example that demonstrates a different sense from its paired meaning.
+- For phrasal verbs, the exact phrasal expression must appear naturally in every corresponding English example.
 
 COLLOCATIONS:
 - Return up to 6 useful, natural collocations.
 - Do not repeat the same collocation with minor wording changes.
+- For phrasal verbs, collocations must be relevant to the searched phrasal expression, not merely to its base verb.
 
 Return valid JSON only, using this structure:
 {
   "found": true,
   "word": "English headword or main equivalent",
   "direction": "en-tr",
-  "partOfSpeech": "Verb",
+  "partOfSpeech": "Verb or Phrasal Verb",
   "meanings": [
     "Koşmak, hızlı hareket etmek",
     "İşletmek, çalıştırmak (bir makineyi veya sistemi)",
@@ -142,10 +153,10 @@ Return valid JSON only, using this structure:
     "Sürmek, devam etmek (bir süreç veya etkinlik)"
   ],
   "examples": [
-    ["The children ran across the field.","(Çocuklar tarlanın karşısına doğru koştu.)"],
-    ["This software runs on most computers.","(Bu yazılım çoğu bilgisayarda çalışır.)"],
-    ["She runs a small family business.","(Küçük bir aile işletmesini yönetiyor.)"],
-    ["The meeting ran for nearly two hours.","(Toplantı yaklaşık iki saat sürdü.)"]
+    ["The children ran across the field.", "(Çocuklar tarlanın karşısına doğru koştu.)"],
+    ["This software runs on most computers.", "(Bu yazılım çoğu bilgisayarda çalışır.)"],
+    ["She runs a small family business.", "(Küçük bir aile işletmesini yönetiyor.)"],
+    ["The meeting ran for nearly two hours.", "(Toplantı yaklaşık iki saat sürdü.)"]
   ],
   "collocations": [
     "run a business — işletme yönetmek",
