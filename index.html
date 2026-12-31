@@ -274,6 +274,38 @@ try{
  }
 }catch(error){console.error("LINGO Gemini enrichment error:",error)}
 
+// If Gemini's first response is partial, make one automatic enrichment retry
+// before rendering. This avoids asking the student to search the same word twice.
+if(entry && (!Array.isArray(entry.examples) || entry.examples.length === 0 ||
+             !Array.isArray(entry.collocations) || entry.collocations.length === 0)){
+ try{
+  showToast("Eksik örnekler tamamlanıyor…");
+  const retryData = await callGemini(q,"lookup");
+  if(retryData && retryData.found === true){
+   const retryEntry = mapGeminiEntry(retryData,q);
+   if(Array.isArray(retryEntry.examples) && retryEntry.examples.length){
+    entry.examples = retryEntry.examples;
+   }
+   if(Array.isArray(retryEntry.collocations) && retryEntry.collocations.length){
+    entry.collocations = retryEntry.collocations;
+   }
+   const existingMeanings = Array.isArray(entry.meaning)
+    ? entry.meaning.map(x=>String(x||"").trim()).filter(Boolean)
+    : (String(entry.meaning||"").trim() && String(entry.meaning).trim() !== "Anlam bilgisi bulunamadı."
+       ? [String(entry.meaning).trim()] : []);
+   if(!existingMeanings.length){
+    const retryMeanings = Array.isArray(retryEntry.meaning)
+     ? retryEntry.meaning.map(x=>String(x||"").trim()).filter(Boolean)
+     : (String(retryEntry.meaning||"").trim() && String(retryEntry.meaning).trim() !== "Anlam bilgisi bulunamadı."
+        ? [String(retryEntry.meaning).trim()] : []);
+    if(retryMeanings.length) entry.meaning = retryMeanings;
+   }
+  }
+ }catch(retryError){
+  console.warn("LINGO automatic enrichment retry failed:",retryError);
+ }
+}
+
 // Final safety net for a known phrasal verb whose meaning may be absent
 // from either source even when examples and collocations are available.
 if(entry && normalize(q) === "comply with"){
