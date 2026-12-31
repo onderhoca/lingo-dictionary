@@ -259,12 +259,26 @@ try{
         ? [String(aiEntry.meaning).trim()]
         : []);
 
+   // A common word can be incorrectly indexed as a surname/proper noun.
+   // In that case prefer Gemini's learner-dictionary meanings instead of
+   // preserving the misleading database entry.
+   const looksLikeProperNameMeaning = currentMeanings.some(item =>
+    /\\b(surname|family name|given name|proper noun|proper name)\\b|soyad[ıi]|özel ad|kişi adı|yer adı/i.test(item)
+   );
+   const aiHasUsefulMeaning = aiMeanings.length > 0 &&
+    !aiMeanings.every(item =>
+     /\\b(surname|family name|given name|proper noun|proper name)\\b|soyad[ıi]|özel ad|kişi adı|yer adı/i.test(item)
+    );
+   const selectedMeanings = looksLikeProperNameMeaning && aiHasUsefulMeaning
+    ? aiMeanings
+    : (currentMeanings.length ? currentMeanings : aiMeanings);
+
    entry={
     ...entry,
-    // Preserve dictionary meanings when present; use Gemini meanings
-    // when the database record has no usable translation.
-    meaning: currentMeanings.length ? currentMeanings : aiMeanings,
-    type: entry.type || aiEntry.type || "",
+    meaning: selectedMeanings.length ? selectedMeanings : "Anlam bilgisi bulunamadı.",
+    type: looksLikeProperNameMeaning && aiHasUsefulMeaning
+     ? (aiEntry.type || "Noun · İsim")
+     : (entry.type || aiEntry.type || ""),
     examples: aiEntry.examples.length ? aiEntry.examples : entry.examples,
     collocations: aiEntry.collocations.length ? aiEntry.collocations : entry.collocations
    };
