@@ -272,72 +272,55 @@ relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
 async function search(){
 const q=normalize($("searchInput").value);
 if(!q){$("searchInput").focus();return}
-$("result").classList.remove("show");$("empty").classList.remove("show");
+$("result").classList.remove("show");
+$("empty").classList.remove("show");
 showToast("Sözlükte aranıyor…");
-let entry=null;
 
 try{
-const response=await fetch(`/api/dictionary?q=${encodeURIComponent(q)}`,{method:"GET",headers:{"Accept":"application/json"},cache:"no-store"});
-if(response.ok){
-const data=await response.json();
-if(data&&data.found){
-const localKey=Object.keys(dictionary).find(k=>normalize(k)===q||normalize(dictionary[k].word)===q);
-const local=localKey?dictionary[localKey]:null;
-const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
-const apiExamples=Array.isArray(data.examples)?data.examples.map(x=>Array.isArray(x)?x:[x.english||x.en||"",x.turkish||x.tr||""]):[];
-entry={
-word:data.word||q,
-direction:detectTurkish(q)?"tr-en":"en-tr",
-pronunciationWord:(data.direction==="tr-en"&&meanings.length)?meanings[0]:(data.word||q),
-type:data.partOfSpeech||(local&&local.type)||"",
-meaning:meanings.length?meanings:(local&&local.meaning)||"Anlam bilgisi bulunamadı.",
-examples:apiExamples,
-collocations:Array.isArray(data.collocations)?data.collocations:[],
-relatedPhrasals:data.relatedPhrasals||[]
-};
-}
-}
-}catch(error){console.error("LINGO dictionary API error:",error)}
+  // Normal aramada yalnızca hazır sözlük veritabanı kullanılır.
+  // Gemini isteği yapılmaz; böylece kullanıcı bekletilmez.
+  const response=await fetch(`/api/dictionary?q=${encodeURIComponent(q)}`,{
+    method:"GET",
+    headers:{"Accept":"application/json"},
+    cache:"default"
+  });
 
-const needsAI=!entry||!Array.isArray(entry.examples)||entry.examples.length===0;
-if(needsAI){
-try{
-showToast("Gemini ile anlamlar ve örnekler hazırlanıyor…");
-const aiData=await callGemini(q,"lookup");
-if(aiData&&aiData.found!==false&&(aiData.word||aiData.meanings||aiData.meaning)){
-entry=mapGeminiEntry(aiData,q);
-}
+  if(!response.ok) throw new Error(`Dictionary API error (${response.status})`);
+
+  const data=await response.json();
+
+  if(data&&data.found){
+    const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
+    const apiExamples=Array.isArray(data.examples)
+      ?data.examples.map(x=>Array.isArray(x)?x:[x.english||x.en||"",x.turkish||x.tr||""]).filter(x=>x[0])
+      :[];
+
+    const entry={
+      word:data.word||q,
+      direction:data.direction||(detectTurkish(q)?"tr-en":"en-tr"),
+      pronunciationWord:data.direction==="tr-en"
+        ?String(data.pronunciationWord||meanings[0]||"").split(/\s+[—–-]\s+/)[0].trim()
+        :(data.word||q),
+      type:data.partOfSpeech||"",
+      meaning:meanings.length?meanings:"Anlam bilgisi bulunamadı.",
+      examples:apiExamples,
+      collocations:Array.isArray(data.collocations)?data.collocations:[],
+      relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
+    };
+
+    renderResult(entry,q);
+    return;
+  }
+
+  const direction=detectTurkish(q)?"Türkçe → İngilizce":"İngilizce → Türkçe";
+  $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için sözlük sonucu bulunamadı.<br><br><span style="font-size:12px">Arama yönü: ${direction}. Kelimenin yazımını kontrol edip tekrar deneyebilirsin.</span>`;
+  $("empty").classList.add("show");
+
 }catch(error){
-console.error("LINGO Gemini lookup error:",error);
-showToast("Gemini içeriği alınamadı: "+(error.message||"Lütfen tekrar deneyin."));
+  console.error("LINGO dictionary search error:",error);
+  $("empty").innerHTML=`Sözlük veritabanına şu anda ulaşılamıyor. Lütfen birkaç saniye sonra tekrar dene.`;
+  $("empty").classList.add("show");
 }
-}
-
-if(entry){
-renderResult(entry,q);
-return;
-}
-
-// Sonuç yoksa yazım önerisi iste.
-let suggestions=[];
-try{
-showToast("Yazım önerileri kontrol ediliyor…");
-const suggestionData=await callGemini(q,"suggest");
-if(suggestionData&&suggestionData.found&&Array.isArray(suggestionData.suggestions)){
-suggestions=suggestionData.suggestions.filter(word=>typeof word==="string"&&word.trim()).slice(0,3);
-}
-}catch(error){console.error("LINGO spelling suggestion error:",error)}
-
-if(suggestions.length){
-$("empty").innerHTML=`<div class="spell-title">Acaba “${escapeHTML(suggestions[0])}” kelimesini mi kastettiniz?</div><div class="spell-list">${suggestions.map(word=>`<button type="button" class="spell-option" data-suggestion="${escapeHTML(word)}">${escapeHTML(word)}</button>`).join("")}</div>`;
-$("empty").querySelectorAll(".spell-option").forEach(button=>button.addEventListener("click",()=>{
-$("searchInput").value=button.dataset.suggestion;search();
-}));
-}else{
-const direction=detectTurkish(q)?"Türkçe → İngilizce":"İngilizce → Türkçe";
-$("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için sözlük sonucu bulunamadı.<br><br><span style="font-size:12px">Arama yönü: ${direction}. Biraz farklı yazımla tekrar deneyebilirsin.</span>`;
-}
-$("empty").classList.add("show");
 }
 
 function getBook(){try{return JSON.parse(localStorage.getItem("lingoWordBook")||"[]")}catch(e){return []}}
