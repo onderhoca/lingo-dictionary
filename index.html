@@ -52,6 +52,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;ma
 .example-tr{font-size:13px;line-height:1.65;color:#77758f;margin-top:6px}
 .pronunciation{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
 .pronunciation button{border:1px solid #dcd8ff;background:#f5f3ff;color:var(--purple);padding:10px 13px;border-radius:11px;font-size:12px;font-weight:850;flex:1;min-width:145px}
+.synonyms{background:#f5f3ff;border:1px solid #e2ddff;border-radius:16px;padding:15px 16px;margin-top:17px}.synonyms .section-title{margin:0 0 11px;color:#5146d8}.synonym-list{display:flex;flex-wrap:wrap;gap:9px}.synonym-chip{background:#fff;border:1px solid #ded8ff;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:750;color:#40358f}.examples-section{margin-top:17px}.examples-section>.section-title{font-weight:850;color:#5146d8;margin-bottom:9px}
 .collocations{background:linear-gradient(135deg,#eaf8f4 0%,#f1fbf8 100%);border:1px solid #d2eee5;border-radius:16px;padding:15px 16px;margin-top:17px;box-shadow:0 5px 16px rgba(8,125,112,.055)}
 .collocations .section-title{margin:0 0 11px;color:#087d70}
 .collocation-list{display:flex;flex-wrap:wrap;gap:9px}
@@ -225,11 +226,19 @@ const meaningHTML=meaningItems.length>1
 :escapeHTML(meaningItems[0]||"Anlam bilgisi bulunamadı.");
 
 const collocations=(entry.collocations||[]).map(x=>`<span class="collocation-chip">${escapeHTML(x)}</span>`).join("");
+const synonyms=(Array.isArray(entry.synonyms)?entry.synonyms:[])
+  .map(x=>typeof x==="string"?x:(x&&typeof x.word==="string"?x.word:""))
+  .map(x=>x.trim()).filter(Boolean);
+const synonymsHTML=synonyms.length
+  ?`<div class="synonyms"><div class="section-title">↔ Synonyms · Eş anlamlılar</div><div class="synonym-list">${synonyms.map(x=>`<span class="synonym-chip">${escapeHTML(x)}</span>`).join("")}</div></div>`
+  :"";
 $("result").innerHTML=`<div class="word-head"><div><h2 class="word-title">${escapeHTML(entry.word)}</h2><div class="word-meta">${escapeHTML(entry.type||"")}</div></div></div>
 <div class="pronunciation"><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-GB')">🇬🇧 UK Telaffuzu · Dinle</button><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-US')">🇺🇸 US Telaffuzu · Dinle</button></div>
 <div class="meaning"><div class="meaning-label">${entry.direction==="tr-en"?"İngilizce karşılıkları":"Türkçe anlamları"}</div><div class="meaning-text">${meaningHTML}</div></div>
 ${collocations?`<div class="collocations"><div class="section-title">🔗 Collocations · Kelime eşleşmeleri</div><div class="collocation-list">${collocations}</div></div>`:""}
-${examples}
+${synonymsHTML}
+${examples.length?`<div class="examples-section"><div class="section-title">✎ Example Sentences · Cümle içinde kullanım</div>${examples}</div>`:""}
+
 <button id="addWord" class="search-btn" style="margin-top:16px;padding:12px 17px;border-radius:11px">＋ Kelime Defterime Ekle</button>`;
 $("result").classList.add("show");$("empty").classList.remove("show");
 $("addWord").addEventListener("click",()=>addToBook(entry));
@@ -261,6 +270,7 @@ type:data.partOfSpeech||data.type||"",
 meaning:meanings.length>1?meanings:(meanings[0]||data.meaning||"Anlam bilgisi bulunamadı."),
 examples,
 collocations:Array.isArray(data.collocations)?data.collocations:[],
+synonyms:Array.isArray(data.synonyms)?data.synonyms:[],
 relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
 };
 }
@@ -272,53 +282,71 @@ $("result").classList.remove("show");
 $("empty").classList.remove("show");
 showToast("Sözlükte aranıyor…");
 
+const normalizeExamples = value => (Array.isArray(value)?value:[])
+  .map(item=>Array.isArray(item)?[String(item[0]||""),String(item[1]||"")]:
+    [String(item?.english||item?.en||""),String(item?.turkish||item?.tr||"")])
+  .filter(item=>item[0].trim())
+  .map(item=>[item[0].trim(),item[1].trim()]);
+
 try{
-  // Normal aramada yalnızca hazır sözlük veritabanı kullanılır.
-  // Gemini isteği yapılmaz; böylece kullanıcı bekletilmez.
-  const response=await fetch(`/api/dictionary?q=${encodeURIComponent(q)}`,{
-    method:"GET",
-    headers:{"Accept":"application/json"},
-    cache:"default"
-  });
+  let localData=null;
+  try{
+    const response=await fetch(`/api/dictionary?q=${encodeURIComponent(q)}`,{
+      method:"GET",headers:{"Accept":"application/json"},cache:"no-store"
+    });
+    if(response.ok) localData=await response.json();
+  }catch(localError){
+    console.warn("LINGO local dictionary lookup unavailable:",localError);
+  }
 
-  if(!response.ok) throw new Error(`Dictionary API error (${response.status})`);
-
-  const data=await response.json();
-
-  if(data&&data.found){
-    const meanings=Array.isArray(data.meanings)?data.meanings.filter(Boolean):[];
-    const apiExamples=Array.isArray(data.examples)
-      ?data.examples.map(x=>Array.isArray(x)?x:[x.english||x.en||"",x.turkish||x.tr||""]).filter(x=>x[0])
-      :[];
-
-    const entry={
-      word:data.word||q,
-      direction:data.direction||(detectTurkish(q)?"tr-en":"en-tr"),
-      pronunciationWord:data.direction==="tr-en"
-        ?String(data.pronunciationWord||meanings[0]||"").split(/\s+[—–-]\s+/)[0].trim()
-        :(data.word||q),
-      type:data.partOfSpeech||"",
+  let entry=null;
+  if(localData&&localData.found){
+    const meanings=Array.isArray(localData.meanings)?localData.meanings.filter(Boolean):[];
+    entry={
+      word:localData.word||q,
+      direction:localData.direction||(detectTurkish(q)?"tr-en":"en-tr"),
+      pronunciationWord:localData.direction==="tr-en"
+        ?String(localData.pronunciationWord||meanings[0]||"").split(/\s+[—–-]\s+/)[0].trim()
+        :(localData.word||q),
+      type:localData.partOfSpeech||"",
       meaning:meanings.length?meanings:"Anlam bilgisi bulunamadı.",
-      examples:apiExamples,
-      collocations:Array.isArray(data.collocations)?data.collocations:[],
-      relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
+      examples:normalizeExamples(localData.examples),
+      collocations:Array.isArray(localData.collocations)?localData.collocations:[],
+      synonyms:Array.isArray(localData.synonyms)?localData.synonyms:[],
+      relatedPhrasals:Array.isArray(localData.relatedPhrasals)?localData.relatedPhrasals:[]
     };
+  }
 
-    // Phrasal verb kayıtlarında temel JSON anlamları korunur.
-    // Örnek cümle yoksa mevcut AI uç noktasından yalnızca örnek/collocation desteği alınır.
-    if(data.isPhrasal && entry.examples.length===0){
-      try{
-        const aiData=await callGemini(q,"lookup");
-        const aiExamples=Array.isArray(aiData.examples)
-          ?aiData.examples.map(x=>Array.isArray(x)?[x[0]||"",x[1]||""]:[x.english||x.en||"",x.turkish||x.tr||""]).filter(x=>x[0])
-          :[];
-        if(aiExamples.length) entry.examples=aiExamples;
-        if(!entry.collocations.length && Array.isArray(aiData.collocations)) entry.collocations=aiData.collocations;
-      }catch(aiError){
-        console.warn("Phrasal example enrichment unavailable:",aiError);
+  // AI enriches missing examples/collocations/synonyms and supplies
+  // headwords absent from the static JSON (for example bench and bunch).
+  const needsAI=!entry || !entry.examples.length ||
+    entry.examples.some(item=>!item[1]) ||
+    !entry.collocations.length || !entry.synonyms.length;
+
+  if(needsAI){
+    try{
+      const aiData=await callGemini(q,"lookup");
+      if(aiData&&aiData.found!==false){
+        const aiEntry=mapGeminiEntry(aiData,q);
+        if(!entry){
+          entry=aiEntry;
+        }else{
+          if(!entry.meaning || entry.meaning==="Anlam bilgisi bulunamadı.") entry.meaning=aiEntry.meaning;
+          if(!entry.examples.length || entry.examples.some(item=>!item[1])){
+            if(aiEntry.examples.length) entry.examples=aiEntry.examples;
+          }
+          if(!entry.collocations.length) entry.collocations=aiEntry.collocations;
+          if(!entry.synonyms.length) entry.synonyms=aiEntry.synonyms;
+          if(!entry.type) entry.type=aiEntry.type;
+          if(!entry.pronunciationWord) entry.pronunciationWord=aiEntry.pronunciationWord;
+        }
       }
+    }catch(aiError){
+      console.warn("LINGO AI enrichment unavailable:",aiError);
     }
+  }
 
+  if(entry){
     renderResult(entry,q);
     return;
   }
@@ -326,7 +354,6 @@ try{
   const direction=detectTurkish(q)?"Türkçe → İngilizce":"İngilizce → Türkçe";
   $("empty").innerHTML=`<strong style="color:#5146d8">${escapeHTML(q)}</strong> için sözlük sonucu bulunamadı.<br><br><span style="font-size:12px">Arama yönü: ${direction}. Kelimenin yazımını kontrol edip tekrar deneyebilirsin.</span>`;
   $("empty").classList.add("show");
-
 }catch(error){
   console.error("LINGO dictionary search error:",error);
   $("empty").innerHTML=`Sözlük veritabanına şu anda ulaşılamıyor. Lütfen birkaç saniye sonra tekrar dene.`;
