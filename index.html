@@ -275,6 +275,50 @@ relatedPhrasals:Array.isArray(data.relatedPhrasals)?data.relatedPhrasals:[]
 };
 }
 
+// Keep every distinct local and AI meaning. The local dictionary remains
+// the first source, while AI contributes senses missing from the static data.
+function mergeMeaningLists(localValue,aiValue){
+const asList=value=>Array.isArray(value)?value:(value?[value]:[]);
+const output=[];
+const seen=new Set();
+for(const item of [...asList(localValue),...asList(aiValue)]){
+  const meaning=String(item||"").trim();
+  if(!meaning) continue;
+  const key=meaning.toLocaleLowerCase("tr-TR")
+    .replace(/[.!?;:]+$/g,"").replace(/\s+/g," ");
+  if(!seen.has(key)){seen.add(key);output.push(meaning);}
+}
+return output;
+}
+
+function mergeExampleLists(localValue,aiValue){
+const output=[];
+const positions=new Map();
+for(const item of [...(Array.isArray(localValue)?localValue:[]),...(Array.isArray(aiValue)?aiValue:[])]){
+  const en=String(item?.[0]||"").trim();
+  const tr=String(item?.[1]||"").trim();
+  if(!en) continue;
+  const key=en.toLocaleLowerCase("en-US").replace(/\s+/g," ");
+  if(positions.has(key)){
+    const existing=output[positions.get(key)];
+    if(!existing[1]&&tr) existing[1]=tr;
+  }else{
+    positions.set(key,output.length);
+    output.push([en,tr]);
+  }
+}
+return output.slice(0,12);
+}
+
+function mergeTextLists(localValue,aiValue,limit=12){
+const output=[];const seen=new Set();
+for(const item of [...(Array.isArray(localValue)?localValue:[]),...(Array.isArray(aiValue)?aiValue:[])]){
+ const value=String(item||"").trim();const key=value.toLocaleLowerCase("tr-TR");
+ if(value&&!seen.has(key)){seen.add(key);output.push(value);}
+}
+return output.slice(0,limit);
+}
+
 async function search(){
 const q=normalize($("searchInput").value);
 if(!q){$("searchInput").focus();return}
@@ -319,9 +363,15 @@ try{
 
   // AI enriches missing examples/collocations/synonyms and supplies
   // headwords absent from the static JSON (for example bench and bunch).
+  const localMeaningCount=entry
+    ?(Array.isArray(entry.meaning)?entry.meaning.length:(entry.meaning?1:0))
+    :0;
+  // A single-sense English entry is commonly incomplete. Ask Gemini to
+  // discover additional established senses even when local data exists.
   const needsAI=!entry || !entry.examples.length ||
     entry.examples.some(item=>!item[1]) ||
-    !entry.collocations.length || !entry.synonyms.length;
+    !entry.collocations.length || !entry.synonyms.length ||
+    (entry.direction!=="tr-en" && localMeaningCount<2);
 
   if(needsAI){
     try{
@@ -331,13 +381,14 @@ try{
         if(!entry){
           entry=aiEntry;
         }else{
-          if(!entry.meaning || entry.meaning==="Anlam bilgisi bulunamadı.") entry.meaning=aiEntry.meaning;
-          if(!entry.examples.length || entry.examples.some(item=>!item[1])){
-            if(aiEntry.examples.length) entry.examples=aiEntry.examples;
-          }
-          if(!entry.collocations.length) entry.collocations=aiEntry.collocations;
-          if(!entry.synonyms.length) entry.synonyms=aiEntry.synonyms;
-          if(!entry.type) entry.type=aiEntry.type;
+          // Critical fix: merge meanings instead of only filling an empty list.
+          // This prevents senses such as tap= vurmak/dinlemek/yararlanmak
+          // from being discarded when the static dictionary already says musluk.
+          entry.meaning=mergeMeaningLists(entry.meaning,aiEntry.meaning);
+          entry.examples=mergeExampleLists(entry.examples,aiEntry.examples);
+          entry.collocations=mergeTextLists(entry.collocations,aiEntry.collocations,10);
+          entry.synonyms=mergeTextLists(entry.synonyms,aiEntry.synonyms,12);
+          if(!entry.type || ["Ad","Eylem"].includes(entry.type.trim())) entry.type=aiEntry.type||entry.type;
           if(!entry.pronunciationWord) entry.pronunciationWord=aiEntry.pronunciationWord;
         }
       }
