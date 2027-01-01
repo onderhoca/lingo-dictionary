@@ -185,25 +185,24 @@ function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("sh
 
 function renderResult(entry,query){
 const target=entry.word;
-// Seslendirme hedefi her zaman yalnızca İngilizce kelime/ifade olmalı.
-const isTurkishSearch = detectTurkish(query);
-let pronunciationTarget = String(entry.word || query).trim();
+// Seslendirmede API'nin arama yönü esas alınır. Türkçe kelimelerde
+// Türkçe karakter bulunmayabileceğinden detectTurkish tek başına yeterli değildir.
+const isTurkishSearch = entry.direction === "tr-en" || detectTurkish(query);
+let pronunciationTarget = "";
 
 if (isTurkishSearch) {
   const firstMeaning = Array.isArray(entry.meaning)
     ? String(entry.meaning[0] || "")
     : String(entry.meaning || "");
-  const candidateSource = String(entry.pronunciationWord || firstMeaning || entry.word || "").trim();
-
-  // İngilizce karşılığı, Türkçe açıklamasından ayır.
+  const candidateSource = String(entry.pronunciationWord || firstMeaning || "").trim();
   const parts = candidateSource
     .split(/\s+[—–-]\s+|\s*[|;]\s*/)
     .map(part => part.replace(/\s*\([^)]*\)\s*$/, "").trim())
     .filter(Boolean);
 
-  const queryKey = normalize(query);
-  const englishPart = parts.find(part => !normalize(part).includes(queryKey)) || parts[0];
-  pronunciationTarget = englishPart || String(entry.word || query).trim();
+  // Türkçe aramada yalnızca ilk İngilizce karşılık okunur.
+  // İngilizce karşılık yoksa Türkçe sorguyu seslendirmek yerine sessiz kal.
+  pronunciationTarget = parts[0] || "";
 } else {
   pronunciationTarget = String(entry.word || query).trim();
 }
@@ -442,6 +441,8 @@ return `<div class="wb-item"><div class="wb-item-main"><strong>${escapeHTML(x.wo
 let lingoAudio=null;
 async function speakWord(word,accent="en-US"){
 try{
+word=String(word||"").trim();
+if(!word){showToast("İngilizce karşılık bulunamadığı için telaffuz başlatılamadı.");return;}
 showToast(accent==="en-GB"?"🇬🇧 UK Neural ses hazırlanıyor…":"🇺🇸 US Neural ses hazırlanıyor…");
 const response=await fetch("/api/speech",{
 method:"POST",headers:{"Content-Type":"application/json"},
