@@ -86,7 +86,9 @@ Provide a complete and reliable dictionary entry. Do not behave like a narrow vo
 IMPORTANT COVERAGE RULE:
 - Common English words must not be rejected merely because they are absent from a local dictionary.
 - Words such as "death", "crude", "harbor", "shelter", "rough", "benefit", "although", "aware", "decline" and "maintain" are valid dictionary entries.
-- For a recognized English or Turkish word, provide its established meanings.
+- For a recognized English or Turkish word, provide ALL common, established meanings across its relevant parts of speech.
+- For polysemous words, actively check noun, verb, adjective and adverb uses where applicable.
+- Do not stop after finding the most frequent Turkish equivalent. Include common literal, figurative, grammatical and academic senses.
 - Do not return found:false just because the word is unfamiliar or absent from a local database.
 - Use your language knowledge to provide an accurate dictionary entry.
 
@@ -111,8 +113,9 @@ IF THE INPUT IS ENGLISH:
 - Separate genuinely different meanings.
 - Include common literal and figurative meanings.
 - Include established everyday and academic meanings where relevant.
-- Normally provide 2–7 meaning groups, and never more than 8.
-- Do not omit a basic meaning of a common word.
+- Normally provide 2–10 meaning groups for a word with multiple established senses; use fewer only when justified.
+- Include up to 12 meaning groups when the word genuinely has that many useful, established senses.
+- Do not omit a basic or frequent meaning of a common word.
 - Avoid rare, obsolete or highly technical meanings unless important for YDS/YÖKDİL.
 
 IF THE INPUT IS TURKISH:
@@ -179,7 +182,7 @@ Return valid JSON only, using this structure:
 For Turkish input, use "direction":"tr-en" and put English equivalents in "meanings", each with a short Turkish usage note.
 
 Additional rules:
-- Return 1 to 8 meaning groups.
+- Return 1 to 12 meaning groups.
 - Do not invent words, meanings or expressions.
 - Do not include an English equivalent that is not a valid translation in the given context.
 - Do not return found:false for a recognized common word.
@@ -262,7 +265,7 @@ Additional rules:
         typeof item === "string" && item.trim()
       )
       .map(item => item.trim())
-      .slice(0, 8);
+      .slice(0, 12);
 
     const examples = (
       Array.isArray(result.examples) ? result.examples : []
@@ -275,7 +278,7 @@ Additional rules:
         item[1].trim()
       )
       .map(item => [item[0].trim(), item[1].trim()])
-      .slice(0, meanings.length);
+      .slice(0, Math.min(12, meanings.length));
 
     const collocations = (
       Array.isArray(result.collocations) ? result.collocations : []
