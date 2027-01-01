@@ -149,6 +149,12 @@ COLLOCATIONS:
 - Do not invent unnatural collocations.
 - For phrasal verbs, collocations must relate to the complete expression.
 
+SYNONYMS:
+- Return 2–8 established English synonyms when they genuinely exist for the searched sense.
+- Do not list antonyms, related concepts, or words with a different meaning.
+- For Turkish input, return synonyms of the best English equivalent where appropriate.
+- If no reliable synonym exists, return an empty array.
+
 Return valid JSON only, using this structure:
 {
   "found": true,
@@ -166,7 +172,8 @@ Return valid JSON only, using this structure:
   "collocations": [
     "English collocation — Türkçe karşılığı",
     "Another collocation — Türkçe karşılığı"
-  ]
+  ],
+  "synonyms": ["accurate synonym", "another accurate synonym"]
 }
 
 For Turkish input, use "direction":"tr-en" and put English equivalents in "meanings", each with a short Turkish usage note.
@@ -279,6 +286,14 @@ Additional rules:
       .map(item => item.trim())
       .slice(0, 6);
 
+    const synonyms = (
+      Array.isArray(result.synonyms) ? result.synonyms : []
+    )
+      .map(item => typeof item === "string" ? item : item?.word)
+      .filter(item => typeof item === "string" && item.trim())
+      .map(item => item.trim())
+      .slice(0, 8);
+
     // Örnek sayısı eksik olsa bile anlamları ve collocations alanını koru.
     if (examples.length !== meanings.length) {
       console.warn("LINGO: Meaning/example count mismatch; returning available data.", {
@@ -295,6 +310,7 @@ Additional rules:
       meanings,
       examples,
       collocations,
+      synonyms,
       relatedPhrasals: [],
       generatedByAI: true
     });

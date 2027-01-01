@@ -56,6 +56,26 @@ function formatPhrasal(item) {
   };
 }
 
+function cleanExamples(entry) {
+  const out = [];
+  for (const sense of (entry?.senses || [])) {
+    const source = Array.isArray(sense?.examples_source) ? sense.examples_source : [];
+    for (let i = 0; i < source.length; i++) {
+      const english = String(source[i] || "").trim();
+      if (!english) continue;
+      let turkish = "";
+      const next = String(source[i + 1] || "").trim();
+      if (next && /[çğıöşüÇĞİÖŞÜ]/.test(next)) {
+        turkish = next;
+        i++;
+      }
+      if (!out.some(x => x[0] === english)) out.push([english, turkish]);
+      if (out.length >= 8) return out;
+    }
+  }
+  return out;
+}
+
 function formatEnglish(word) {
   const entry = dictionary.english_entries?.[word];
 
@@ -66,7 +86,7 @@ function formatEnglish(word) {
     direction: "en-tr",
     partOfSpeech: entry.part_of_speech || "",
     meanings: cleanMeanings(entry),
-    examples: [],
+    examples: cleanExamples(entry),
     synonyms: (Array.isArray(entry.synonyms) ? entry.synonyms : [])
       .map(x => typeof x === "string" ? x : x?.word)
       .filter(Boolean)
