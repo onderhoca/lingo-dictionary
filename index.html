@@ -41,7 +41,12 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;ma
 .word-meta{font-size:12px;color:var(--muted);margin-top:3px}
 .meaning{background:#f1efff;border:1px solid #e7e3ff;border-radius:13px;padding:13px 15px;margin:18px 0}
 .meaning-label{font-size:11px;font-weight:850;letter-spacing:.7px;color:#6559bd;text-transform:uppercase;margin-bottom:8px}
+.meaning-content{display:flex;align-items:flex-start;gap:10px}
+.meaning-copy{flex:1;min-width:0}
 .meaning-text{font-size:16px;font-weight:700;color:#29264f}
+.meaning-image-wrap{display:none;flex:0 0 350px;width:350px;max-width:40%;aspect-ratio:1/1;overflow:hidden;border-radius:11px;background:#fff;border:1px solid #e5e1fa}
+.meaning-image-wrap.loaded{display:block}
+.meaning-image{display:block;width:100%;height:100%;object-fit:cover}
 .meaning-list{margin:0;padding-left:25px;display:grid;gap:7px}
 .meaning-list li{padding-left:5px;line-height:1.55}
 .meaning-list li::marker{color:var(--purple);font-weight:850}
@@ -112,6 +117,7 @@ header{margin-bottom:15px}
 .brand-logo-link{display:inline-flex;align-items:center;justify-content:flex-start;width:min(545px,58vw);max-width:100%;text-decoration:none}
 .brand-logo{display:block;width:100%;height:auto;max-height:190px;object-fit:contain;object-position:left center}
 @media(max-width:620px){.site-header{margin-bottom:15px}.brand-logo-link{width:min(440px,82vw)}.brand-logo{max-height:155px}}
+@media(max-width:640px){.meaning{padding:11px}.meaning-content{gap:8px}.meaning-image-wrap{flex-basis:34%;width:34%;max-width:34%;min-width:104px}.meaning-list{padding-left:21px}.meaning-text{font-size:14px}}
 </style>
 </head>
 <body>
@@ -183,6 +189,22 @@ const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">"
 function detectTurkish(s){return /[çğıöşüİ]/i.test(s)||Object.keys(dictionary).some(k=>k===normalize(s)&&/[çğıöşü]/i.test(k))}
 function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2100)}
 
+let lingoImageRequest=0;
+async function loadMeaningImage(searchTerm){
+  const requestId=++lingoImageRequest;
+  const wrap=$("meaningImageWrap"), img=$("meaningImage");
+  if(!wrap||!img||!searchTerm)return;
+  try{
+    const response=await fetch(`/api/image?q=${encodeURIComponent(searchTerm)}`,{headers:{Accept:"application/json"}});
+    if(!response.ok) return;
+    const data=await response.json();
+    if(requestId!==lingoImageRequest||!data.url)return;
+    img.onload=()=>{if(requestId===lingoImageRequest)wrap.classList.add("loaded")};
+    img.onerror=()=>wrap.classList.remove("loaded");
+    img.src=data.url;
+  }catch(error){console.warn("LINGO image lookup unavailable:",error)}
+}
+
 function renderResult(entry,query){
 const target=entry.word;
 // Seslendirmede API'nin arama yönü esas alınır. Türkçe kelimelerde
@@ -233,13 +255,15 @@ const synonymsHTML=synonyms.length
   :"";
 $("result").innerHTML=`<div class="word-head"><div><h2 class="word-title">${escapeHTML(entry.word)}</h2><div class="word-meta">${escapeHTML(entry.type||"")}</div></div></div>
 <div class="pronunciation"><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-GB')">🇬🇧 UK Telaffuzu · Dinle</button><button type="button" onclick="speakWord('${escapeHTML(pronunciationTarget).replace(/'/g,"\\'")}','en-US')">🇺🇸 US Telaffuzu · Dinle</button></div>
-<div class="meaning"><div class="meaning-label">${entry.direction==="tr-en"?"İngilizce karşılıkları":"Türkçe anlamları"}</div><div class="meaning-text">${meaningHTML}</div></div>
+<div class="meaning"><div class="meaning-label">${entry.direction==="tr-en"?"İngilizce karşılıkları":"Türkçe anlamları"}</div><div class="meaning-content"><div class="meaning-copy"><div class="meaning-text">${meaningHTML}</div></div><div class="meaning-image-wrap" id="meaningImageWrap" aria-label="Kelime görseli"><img class="meaning-image" id="meaningImage" alt="${escapeHTML(entry.word||query)} görseli" loading="lazy" /></div></div></div>
 ${collocations?`<div class="collocations"><div class="section-title">🔗 Collocations · Kelime eşleşmeleri</div><div class="collocation-list">${collocations}</div></div>`:""}
 ${synonymsHTML}
 ${examples.length?`<div class="examples-section"><div class="section-title">✎ Example Sentences · Cümle içinde kullanım</div>${examples}</div>`:""}
 
 <button id="addWord" class="search-btn" style="margin-top:16px;padding:12px 17px;border-radius:11px">＋ Kelime Defterime Ekle</button>`;
 $("result").classList.add("show");$("empty").classList.remove("show");
+const imageTerm=entry.direction==="tr-en"?(Array.isArray(entry.meaning)?entry.meaning[0]:entry.meaning):entry.word;
+loadMeaningImage(String(imageTerm||entry.word||query).split(/[;,]/)[0].trim());
 $("addWord").addEventListener("click",()=>addToBook(entry));
 }
 
