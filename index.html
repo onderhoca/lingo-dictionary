@@ -86,7 +86,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;ma
 .wordbook-content{display:none;padding:0 18px 16px}
 .wordbook.open .wordbook-content{display:block}
 .wb-item{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #f0eef6}
-.wb-item-main{min-width:0;flex:1}
+.wb-item-main{min-width:0;flex:1}.wb-tools{display:flex;gap:8px;justify-content:flex-end;padding:0 0 10px}.wb-tools button{border:1px solid #ded8ff;background:#f7f5ff;color:var(--purple);border-radius:9px;padding:7px 10px;font-size:11px;font-weight:800}.wb-word-row{display:flex;align-items:center;gap:10px}.wb-thumb{width:54px;height:54px;flex:0 0 54px;object-fit:cover;border-radius:9px;border:1px solid #e8e4f5;background:#fff}
 .wb-item strong{font-size:14px;color:var(--purple-dark)}
 .wb-item span{font-size:12px;color:var(--muted)}
 .wb-details{margin-top:10px;background:#faf9ff;border-radius:11px;padding:10px 12px}
@@ -190,7 +190,9 @@ function detectTurkish(s){return /[çğıöşüİ]/i.test(s)||Object.keys(dictio
 function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2100)}
 
 let lingoImageRequest=0;
+let currentMeaningImageUrl="";
 async function loadMeaningImage(searchTerm){
+  currentMeaningImageUrl="";
   const requestId=++lingoImageRequest;
   const wrap=$("meaningImageWrap"), img=$("meaningImage");
   if(!wrap||!img||!searchTerm)return;
@@ -203,7 +205,10 @@ async function loadMeaningImage(searchTerm){
     const finish=ok=>{
       if(settled)return;
       settled=true;
-      if(requestId===lingoImageRequest&&ok)wrap.classList.add("loaded");
+      if(requestId===lingoImageRequest&&ok){
+        wrap.classList.add("loaded");
+        currentMeaningImageUrl=url;
+      }
       resolve(!!ok);
     };
     img.onload=()=>finish(img.naturalWidth>0);
@@ -303,7 +308,7 @@ ${collocations?`<div class="collocations"><div class="section-title">🔗 Colloc
 ${synonymsHTML}
 ${examples.length?`<div class="examples-section"><div class="section-title">✎ Example Sentences · Cümle içinde kullanım</div>${examples}</div>`:""}
 
-<button id="addWord" class="search-btn" style="margin-top:16px;padding:12px 17px;border-radius:11px">＋ Kelime Defterime Ekle</button>`;
+<button id="addWord" class="search-btn" style="margin-top:16px;padding:12px 17px;border-radius:11px">${getBook().some(x=>String(x.word||"").toLowerCase()===String(entry.word||"").toLowerCase())?"✓ DEFTERİMDE":"＋ Kelime Defterime Ekle"}</button>`;
 $("result").classList.add("show");$("empty").classList.remove("show");
 const imageTerm=entry.direction==="tr-en"?(Array.isArray(entry.meaning)?entry.meaning[0]:entry.meaning):entry.word;
 loadMeaningImage(String(imageTerm||entry.word||query).split(/[;,]/)[0].trim());
@@ -482,14 +487,22 @@ function getBook(){try{return JSON.parse(localStorage.getItem("lingoWordBook")||
 function saveBook(list){localStorage.setItem("lingoWordBook",JSON.stringify(list));renderBook()}
 function addToBook(entry){
 const list=getBook();
-if(list.some(x=>x.word===entry.word)){showToast("Bu kelime zaten defterinde.");return}
+const existing=list.find(x=>String(x.word||"").toLowerCase()===String(entry.word||"").toLowerCase());
+if(existing){
+  if(currentMeaningImageUrl&&!existing.imageUrl){existing.imageUrl=currentMeaningImageUrl;saveBook(list);}
+  showToast("Bu kelime zaten defterinde.");return;
+}
 list.unshift({
-word:entry.word,type:entry.type||"",meaning:entry.meaning||"",
-examples:Array.isArray(entry.examples)?entry.examples.map(([en,tr])=>[en,tr]):[],
+word:entry.word,type:entry.type||"",direction:entry.direction||"en-tr",
+meaning:entry.meaning||"",
+examples:Array.isArray(entry.examples)?entry.examples.map(item=>Array.isArray(item)?[item[0]||"",item[1]||""]:[item.english||item.en||"",item.turkish||item.tr||""]):[],
 collocations:Array.isArray(entry.collocations)?entry.collocations.slice():[],
+imageUrl:currentMeaningImageUrl||(($("meaningImage")&&$("meaningImage").getAttribute("src"))||""),
 savedAt:Date.now()
 });
-saveBook(list);showToast("Kelime, anlamları, örnekleri ve collocations ile defterine eklendi.");
+saveBook(list);
+const addButton=$("addWord");if(addButton)addButton.textContent="✓ DEFTERİMDE";
+showToast("Kelime, anlamları, görseli ve örnekleriyle defterine eklendi.");
 }
 function removeWord(word){saveBook(getBook().filter(x=>x.word!==word));showToast("Kelime defterinden çıkarıldı")}
 function renderBook(){
@@ -501,8 +514,38 @@ let details="<div class='wb-details'>Bu kelime kaydedildiğinde örnek veya coll
 if(examples.length||collocations.length){
 details=`<details class="wb-details"><summary>Örnek cümleler ve collocations (${examples.length} cümle · ${collocations.length} eşleşme)</summary>${examples.length?`<div class="wb-detail-title">ÖRNEK CÜMLELER</div>${examples.map(([en,tr])=>`<div class="wb-example"><div class="wb-example-en">${escapeHTML(en||"")}</div><div class="wb-example-tr">${escapeHTML(tr||"")}</div></div>`).join("")}`:""}${collocations.length?`<div class="wb-detail-title">COLLOCATIONS</div><div class="wb-collocations">${collocations.map(c=>`<span class="collocation-chip">${escapeHTML(c)}</span>`).join("")}</div>`:""}</details>`;
 }
-return `<div class="wb-item"><div class="wb-item-main"><strong>${escapeHTML(x.word)}</strong><br><span>${escapeHTML(Array.isArray(x.meaning)?x.meaning.join("; "):x.meaning||"")}</span>${details}</div><button class="remove" onclick="removeWord('${escapeHTML(x.word).replace(/'/g,"\\'")}')">Sil</button></div>`;
+return `<div class="wb-item"><div class="wb-item-main"><div class="wb-word-row">${x.imageUrl?`<img class="wb-thumb" src="${escapeHTML(x.imageUrl)}" alt="${escapeHTML(x.word)} görseli" loading="lazy" onerror="this.style.display='none'">`:""}<div><strong>${escapeHTML(x.word)}</strong><br><span>${escapeHTML(Array.isArray(x.meaning)?x.meaning.join("; "):x.meaning||"")}</span></div></div>${details}</div><button class="remove" onclick="removeWord('${escapeHTML(x.word).replace(/'/g,"\\'")}')">Sil</button></div>`;
 }).join(""):`<div class="wb-empty">Henüz kelime eklemedin. Aradığın kelimeleri buradan defterine kaydedebilirsin.</div>`;
+$("wordbookContent").innerHTML=`<div class="wb-tools"><button type="button" onclick="exportWordBook()">Yedek indir</button><button type="button" onclick="document.getElementById('wordBookImport').click()">Yedekten yükle</button><input id="wordBookImport" type="file" accept="application/json,.json" hidden onchange="importWordBook(event)"></div>`+$("wordbookContent").innerHTML;
+}
+
+function exportWordBook(){
+  const payload={app:"LINGO",version:1,exportedAt:new Date().toISOString(),words:getBook()};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download="lingo-kelime-defterim-yedek.json";
+  document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+  showToast("Kelime defteri yedeği indirildi.");
+}
+function importWordBook(event){
+  const file=event.target.files&&event.target.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const parsed=JSON.parse(String(reader.result||""));
+      const incoming=Array.isArray(parsed)?parsed:parsed.words;
+      if(!Array.isArray(incoming))throw new Error("Yedek dosyasında kelime listesi bulunamadı.");
+      const valid=incoming.filter(x=>x&&typeof x.word==="string"&&x.word.trim());
+      if(!valid.length)throw new Error("Yedekte geçerli kelime bulunamadı.");
+      const current=getBook(),map=new Map(current.map(x=>[String(x.word).toLowerCase(),x]));
+      valid.forEach(x=>map.set(String(x.word).toLowerCase(),{...map.get(String(x.word).toLowerCase()),...x}));
+      saveBook(Array.from(map.values()));
+      showToast(`${valid.length} kelime yedeği yüklendi.`);
+    }catch(error){showToast(error.message||"Yedek dosyası okunamadı.");}
+    event.target.value="";
+  };
+  reader.onerror=()=>showToast("Yedek dosyası okunamadı.");
+  reader.readAsText(file);
 }
 
 let lingoAudio=null;
