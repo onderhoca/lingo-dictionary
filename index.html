@@ -617,7 +617,7 @@ const panel=$("quizPanel"),item=quizItems[quizIndex];
 const others=quizItems.filter(x=>x.word!==item.word).sort(()=>Math.random()-.5);
 const distractor=others[0];
 const options=[item,distractor].sort(()=>Math.random()-.5);
-const meaningText=Array.isArray(item.meaning)?item.meaning.join("; "):item.meaning;
+const meaningText=Array.isArray(item.meaning)?(item.meaning.find(x=>String(x||"").trim())||""):String(item.meaning||"").split(/\s*;\s*/)[0].trim();
 panel.innerHTML=`<div style="font-size:11px;color:#77758f;font-weight:800">SORU ${quizIndex+1} / ${quizItems.length} · DOĞRU: ${quizScore}</div><h3 style="margin:8px 0 12px;color:#30276f">“${escapeHTML(meaningText)}” kelimesinin İngilizcesi hangisi?</h3><div id="quizOptions">${options.map(x=>`<button class="quiz-option" data-word="${escapeHTML(x.word)}">${escapeHTML(x.word)}</button>`).join("")}</div><div id="quizFeedback" style="font-size:13px;margin-top:10px"></div><button class="quiz-next" id="quizNext" style="display:none">${quizIndex===quizItems.length-1?"Sonucu Gör":"Sonraki Soru →"}</button>`;
 panel.querySelectorAll(".quiz-option").forEach(btn=>btn.addEventListener("click",()=>{
 if(quizAnswered)return;quizAnswered=true;
