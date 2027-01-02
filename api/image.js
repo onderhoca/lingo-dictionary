@@ -1,37 +1,82 @@
 // LINGO Visual Dictionary image lookup.
-// Searches Wikimedia Commons first, then Wikipedia page thumbnails.
+// Uses Wikipedia's page-image API as the primary source, then Wikimedia Commons.
 module.exports = async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
-    return res.status(405).json({ error: "Method not allowed" });
+    return res.status(405).json({ found: false, error: "Method not allowed" });
   }
 
-  const q = String(req.query.q || "").trim().slice(0, 100);
+  const q = String((req.query && req.query.q) || "").trim().slice(0, 100);
   if (!q) return res.status(400).json({ found: false, error: "q parameter is required" });
 
   const headers = {
     "Accept": "application/json",
-    "User-Agent": "LINGO-Dictionary/1.1 (educational dictionary; image lookup)"
+    "User-Agent": "LINGO-Visual-Dictionary/1.2 (educational vocabulary website)"
   };
 
+  async function getJson(url) {
+    const response = await fetch(url, { headers });
+    if (!response.ok) throw new Error(`Image provider returned ${response.status}`);
+    return response.json();
+  }
+
   try {
-    // Use list=search, then request imageinfo for the matching file pages.
-    const searchUrl = new URL("https://commons.wikimedia.org/w/api.php");
-    searchUrl.search = new URLSearchParams({
+    // 1) Search English Wikipedia for an article with a lead image.
+    // Adding the term itself keeps exact-title matches high in the results.
+    const wikiSearch = new URL("https://en.wikipedia.org/w/api.php");
+    wikiSearch.search = new URLSearchParams({
       action: "query",
-      list: "search",
-      srsearch: `filetype:bitmap ${q}`,
-      srnamespace: "6",
-      srlimit: "20",
-      format: "json"
+      generator: "search",
+      gsrsearch: q,
+      gsrnamespace: "0",
+      gsrlimit: "8",
+      prop: "pageimages",
+      piprop: "thumbnail",
+      pithumbsize: "700",
+      format: "json",
+      origin: "*"
     }).toString();
 
-    const searchResponse = await fetch(searchUrl.toString(), { headers });
-    if (!searchResponse.ok) throw new Error(`Commons search returned ${searchResponse.status}`);
-    const searchData = await searchResponse.json();
-    const titles = (searchData.query?.search || []).map(item => item.title).filter(Boolean);
+    try {
+      const wikiData = await getJson(wikiSearch.toString());
+      const pages = Object.values((wikiData.query && wikiData.query.pages) || {});
+      // Prefer a title that begins with the searched term and has a usable thumbnail.
+      const normalized = q.toLowerCase();
+      const withImage = pages.filter(p => p.thumbnail && p.thumbnail.source);
+      const best = withImage.find(p => String(p.title || "").toLowerCase() === normalized)
+        || withImage.find(p => String(p.title || "").toLowerCase().startsWith(normalized))
+        || withImage[0];
+      if (best) {
+        return res.status(200).json({
+          found: true,
+          url: best.thumbnail.source,
+          title: best.title,
+          source: "Wikipedia"
+        });
+      }
+    } catch (wikiError) {
+      console.warn("LINGO Wikipedia image lookup failed:", wikiError.message);
+    }
+
+    // 2) Fallback to Wikimedia Commons file search.
+    const commonsSearch = new URL("https://commons.wikimedia.org/w/api.php");
+    commonsSearch.search = new URLSearchParams({
+      action: "query",
+      list: "search",
+      srsearch: q,
+      srnamespace: "6",
+      srlimit: "12",
+      format: "json",
+      origin: "*"
+    }).toString();
+
+    const commonsData = await getJson(commonsSearch.toString());
+    const titles = ((commonsData.query && commonsData.query.search) || [])
+      .map(item => item.title).filter(Boolean);
 
     if (titles.length) {
       const infoUrl = new URL("https://commons.wikimedia.org/w/api.php");
@@ -41,16 +86,15 @@ module.exports = async function handler(req, res) {
         prop: "imageinfo",
         iiprop: "url|mime",
         iiurlwidth: "700",
-        format: "json"
+        format: "json",
+        origin: "*"
       }).toString();
 
-      const infoResponse = await fetch(infoUrl.toString(), { headers });
-      if (!infoResponse.ok) throw new Error(`Commons image lookup returned ${infoResponse.status}`);
-      const infoData = await infoResponse.json();
-      const pages = Object.values(infoData.query?.pages || {});
+      const infoData = await getJson(infoUrl.toString());
+      const pages = Object.values((infoData.query && infoData.query.pages) || {});
       const candidate = pages.find(page => {
-        const info = page.imageinfo?.[0];
-        return info && /^image\/(jpeg|png|webp)$/i.test(info.mime || "") && (info.thumburl || info.url);
+        const info = page.imageinfo && page.imageinfo[0];
+        return info && /^image\/(jpeg|png|webp|gif)$/i.test(info.mime || "") && (info.thumburl || info.url);
       });
       if (candidate) {
         const info = candidate.imageinfo[0];
@@ -63,25 +107,9 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // Fallback: use the matching English Wikipedia page's lead image.
-    const wikiUrl = new URL(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(q.replace(/\s+/g, "_"))}`);
-    const wikiResponse = await fetch(wikiUrl.toString(), { headers });
-    if (wikiResponse.ok) {
-      const wikiData = await wikiResponse.json();
-      const imageUrl = wikiData.thumbnail?.source || wikiData.originalimage?.source;
-      if (imageUrl) {
-        return res.status(200).json({
-          found: true,
-          url: imageUrl,
-          title: wikiData.title || q,
-          source: "Wikipedia"
-        });
-      }
-    }
-
-    return res.status(200).json({ found: false });
+    return res.status(200).json({ found: false, query: q });
   } catch (error) {
     console.error("LINGO image lookup error:", error);
-    return res.status(200).json({ found: false, error: "Image lookup temporarily unavailable" });
+    return res.status(200).json({ found: false, error: error.message });
   }
 };
