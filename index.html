@@ -195,8 +195,7 @@ function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("sh
 
 let lingoImageRequest=0;
 let currentMeaningImageUrl="";
-function openMeaningImage(){
-  const source=$("meaningImage");
+function openMeaningImage(source=$("meaningImage")){
   if(!source||!source.getAttribute("src")||!source.naturalWidth)return;
   const overlay=document.createElement("div");
   overlay.className="image-lightbox";
@@ -214,6 +213,12 @@ function openMeaningImage(){
   document.addEventListener("keydown",onKey);
   document.body.appendChild(overlay);
 }
+
+// Kelime defterindeki küçük görseller de aynı büyütme penceresini kullanır.
+document.addEventListener("click",e=>{
+  const thumb=e.target.closest(".wb-thumb");
+  if(thumb)openMeaningImage(thumb);
+});
 
 async function loadMeaningImage(searchTerm){
   currentMeaningImageUrl="";
@@ -609,8 +614,9 @@ quizIndex=0;quizScore=0;quizAnswered=false;panel.classList.add("show");renderQui
 }
 function renderQuizQuestion(){
 const panel=$("quizPanel"),item=quizItems[quizIndex];
-const others=quizItems.filter(x=>x.word!==item.word).sort(()=>Math.random()-.5).slice(0,3);
-const options=[item,...others].sort(()=>Math.random()-.5);
+const others=quizItems.filter(x=>x.word!==item.word).sort(()=>Math.random()-.5);
+const distractor=others[0];
+const options=[item,distractor].sort(()=>Math.random()-.5);
 const meaningText=Array.isArray(item.meaning)?item.meaning.join("; "):item.meaning;
 panel.innerHTML=`<div style="font-size:11px;color:#77758f;font-weight:800">SORU ${quizIndex+1} / ${quizItems.length} · DOĞRU: ${quizScore}</div><h3 style="margin:8px 0 12px;color:#30276f">“${escapeHTML(meaningText)}” kelimesinin İngilizcesi hangisi?</h3><div id="quizOptions">${options.map(x=>`<button class="quiz-option" data-word="${escapeHTML(x.word)}">${escapeHTML(x.word)}</button>`).join("")}</div><div id="quizFeedback" style="font-size:13px;margin-top:10px"></div><button class="quiz-next" id="quizNext" style="display:none">${quizIndex===quizItems.length-1?"Sonucu Gör":"Sonraki Soru →"}</button>`;
 panel.querySelectorAll(".quiz-option").forEach(btn=>btn.addEventListener("click",()=>{
@@ -619,15 +625,22 @@ const correct=btn.dataset.word===item.word;if(correct)quizScore++;
 panel.querySelectorAll(".quiz-option").forEach(b=>{b.disabled=true;if(b.dataset.word===item.word)b.classList.add("correct");else if(b===btn)b.classList.add("wrong")});
 $("quizFeedback").textContent=correct?"✓ Doğru cevap!":"✕ Doğru cevap: "+item.word;
 $("quizFeedback").style.color=correct?"#087d70":"#b84f26";
-$("quizNext").style.display="inline-block";
+if(correct){
+  // Doğru cevapta kısa geri bildirimden sonra otomatik sonraki soruya geç.
+  setTimeout(advanceQuiz,650);
+}else{
+  $("quizNext").style.display="inline-block";
+}
 }));
-$("quizNext").addEventListener("click",()=>{
+$("quizNext").addEventListener("click",advanceQuiz);
+}
+function advanceQuiz(){
 if(quizIndex<quizItems.length-1){quizIndex++;quizAnswered=false;renderQuizQuestion()}
 else{
+const panel=$("quizPanel");
 panel.innerHTML=`<div style="text-align:center;padding:8px"><div style="font-size:30px">🏆</div><h3 style="color:#30276f">Test tamamlandı!</h3><p><strong>${quizScore} / ${quizItems.length}</strong> doğru cevap</p><p style="font-size:13px;color:#77758f">Başka bir tur için testi yeniden başlatabilirsin.</p><button class="quiz-next" id="quizAgain">Tekrar çöz</button></div>`;
 $("quizAgain").addEventListener("click",startQuiz);
 }
-});
 }
 $("quizLaunch").addEventListener("click",startQuiz);
 $("searchBtn").addEventListener("click",search);
