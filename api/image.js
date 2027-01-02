@@ -1,8 +1,8 @@
 // LINGO Visual Dictionary image lookup.
-// Uses Wikipedia's page-image API as the primary source, then Wikimedia Commons.
+// Uses Wikimedia REST summary first, then MediaWiki search and Commons.
 module.exports = async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+  res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
   res.setHeader("Access-Control-Allow-Origin", "*");
 
   if (req.method !== "GET") {
@@ -15,81 +15,69 @@ module.exports = async function handler(req, res) {
 
   const headers = {
     "Accept": "application/json",
-    "User-Agent": "LINGO-Visual-Dictionary/1.2 (educational vocabulary website)"
+    "Api-User-Agent": "LINGO-Visual-Dictionary/2.0 (educational vocabulary website)",
+    "User-Agent": "Mozilla/5.0 (compatible; LINGO-Visual-Dictionary/2.0; educational vocabulary website)"
   };
+  const failures = [];
 
   async function getJson(url) {
     const response = await fetch(url, { headers });
-    if (!response.ok) throw new Error(`Image provider returned ${response.status}`);
+    if (!response.ok) throw new Error(`Provider returned HTTP ${response.status}`);
     return response.json();
   }
 
+  function sendImage(url, title, source) {
+    return res.status(200).json({ found: true, url, title, source, query: q });
+  }
+
+  // 1) Exact Wikipedia article summary. This is the most reliable path for
+  // straightforward concrete words such as apple, book, tree and car.
   try {
-    // 1) Search English Wikipedia for an article with a lead image.
-    // Adding the term itself keeps exact-title matches high in the results.
-    const wikiSearch = new URL("https://en.wikipedia.org/w/api.php");
-    wikiSearch.search = new URLSearchParams({
-      action: "query",
-      generator: "search",
-      gsrsearch: q,
-      gsrnamespace: "0",
-      gsrlimit: "8",
-      prop: "pageimages",
-      piprop: "thumbnail",
-      pithumbsize: "700",
-      format: "json",
-      origin: "*"
+    const summaryUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(q.replace(/\s+/g, "_"))}`;
+    const summary = await getJson(summaryUrl);
+    const imageUrl = summary.thumbnail && summary.thumbnail.source;
+    if (imageUrl) return sendImage(imageUrl, summary.title || q, "Wikipedia REST API");
+    failures.push("Wikipedia summary returned no thumbnail");
+  } catch (error) {
+    failures.push(`Wikipedia summary: ${error.message}`);
+  }
+
+  // 2) Search Wikipedia pages and select a page with a thumbnail.
+  try {
+    const url = new URL("https://en.wikipedia.org/w/api.php");
+    url.search = new URLSearchParams({
+      action: "query", generator: "search", gsrsearch: q,
+      gsrnamespace: "0", gsrlimit: "10", prop: "pageimages",
+      piprop: "thumbnail", pithumbsize: "700", format: "json", origin: "*"
     }).toString();
+    const data = await getJson(url.toString());
+    const pages = Object.values((data.query && data.query.pages) || {});
+    const withImage = pages.filter(page => page.thumbnail && page.thumbnail.source);
+    const key = q.toLocaleLowerCase("en-US");
+    const best = withImage.find(page => String(page.title || "").toLocaleLowerCase("en-US") === key)
+      || withImage.find(page => String(page.title || "").toLocaleLowerCase("en-US").startsWith(key))
+      || withImage[0];
+    if (best) return sendImage(best.thumbnail.source, best.title, "Wikipedia Search API");
+    failures.push(`Wikipedia search returned ${pages.length} pages, ${withImage.length} with images`);
+  } catch (error) {
+    failures.push(`Wikipedia search: ${error.message}`);
+  }
 
-    try {
-      const wikiData = await getJson(wikiSearch.toString());
-      const pages = Object.values((wikiData.query && wikiData.query.pages) || {});
-      // Prefer a title that begins with the searched term and has a usable thumbnail.
-      const normalized = q.toLowerCase();
-      const withImage = pages.filter(p => p.thumbnail && p.thumbnail.source);
-      const best = withImage.find(p => String(p.title || "").toLowerCase() === normalized)
-        || withImage.find(p => String(p.title || "").toLowerCase().startsWith(normalized))
-        || withImage[0];
-      if (best) {
-        return res.status(200).json({
-          found: true,
-          url: best.thumbnail.source,
-          title: best.title,
-          source: "Wikipedia"
-        });
-      }
-    } catch (wikiError) {
-      console.warn("LINGO Wikipedia image lookup failed:", wikiError.message);
-    }
-
-    // 2) Fallback to Wikimedia Commons file search.
-    const commonsSearch = new URL("https://commons.wikimedia.org/w/api.php");
-    commonsSearch.search = new URLSearchParams({
-      action: "query",
-      list: "search",
-      srsearch: q,
-      srnamespace: "6",
-      srlimit: "12",
-      format: "json",
-      origin: "*"
+  // 3) Wikimedia Commons fallback, restricted to actual raster image files.
+  try {
+    const searchUrl = new URL("https://commons.wikimedia.org/w/api.php");
+    searchUrl.search = new URLSearchParams({
+      action: "query", list: "search", srsearch: q,
+      srnamespace: "6", srlimit: "15", format: "json"
     }).toString();
-
-    const commonsData = await getJson(commonsSearch.toString());
-    const titles = ((commonsData.query && commonsData.query.search) || [])
-      .map(item => item.title).filter(Boolean);
-
+    const searchData = await getJson(searchUrl.toString());
+    const titles = ((searchData.query && searchData.query.search) || []).map(item => item.title).filter(Boolean);
     if (titles.length) {
       const infoUrl = new URL("https://commons.wikimedia.org/w/api.php");
       infoUrl.search = new URLSearchParams({
-        action: "query",
-        titles: titles.join("|"),
-        prop: "imageinfo",
-        iiprop: "url|mime",
-        iiurlwidth: "700",
-        format: "json",
-        origin: "*"
+        action: "query", titles: titles.join("|"), prop: "imageinfo",
+        iiprop: "url|mime", iiurlwidth: "700", format: "json"
       }).toString();
-
       const infoData = await getJson(infoUrl.toString());
       const pages = Object.values((infoData.query && infoData.query.pages) || {});
       const candidate = pages.find(page => {
@@ -98,18 +86,14 @@ module.exports = async function handler(req, res) {
       });
       if (candidate) {
         const info = candidate.imageinfo[0];
-        return res.status(200).json({
-          found: true,
-          url: info.thumburl || info.url,
-          title: candidate.title,
-          source: "Wikimedia Commons"
-        });
+        return sendImage(info.thumburl || info.url, candidate.title, "Wikimedia Commons");
       }
     }
-
-    return res.status(200).json({ found: false, query: q });
+    failures.push(`Wikimedia Commons returned ${titles.length} file candidates`);
   } catch (error) {
-    console.error("LINGO image lookup error:", error);
-    return res.status(200).json({ found: false, error: error.message });
+    failures.push(`Wikimedia Commons: ${error.message}`);
   }
+
+  // Return diagnostics so the actual provider failure is visible during testing.
+  return res.status(200).json({ found: false, query: q, diagnostics: failures });
 };
