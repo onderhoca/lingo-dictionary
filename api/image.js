@@ -1,99 +1,62 @@
-// LINGO Visual Dictionary image lookup.
-// Uses Wikimedia REST summary first, then MediaWiki search and Commons.
+// LINGO meaning-first visual lookup. Never force a result when the concept is ambiguous.
 module.exports = async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+  res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
   res.setHeader("Access-Control-Allow-Origin", "*");
+  if (req.method !== "GET") { res.setHeader("Allow","GET"); return res.status(405).json({found:false,error:"Method not allowed"}); }
 
-  if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
-    return res.status(405).json({ found: false, error: "Method not allowed" });
-  }
+  const q=String((req.query&&req.query.q)||"").trim().slice(0,100);
+  const meaning=String((req.query&&req.query.meaning)||"").trim().slice(0,120);
+  if(!q&&!meaning)return res.status(400).json({found:false,error:"q or meaning is required"});
 
-  const q = String((req.query && req.query.q) || "").trim().slice(0, 100);
-  if (!q) return res.status(400).json({ found: false, error: "q parameter is required" });
-
-  const headers = {
-    "Accept": "application/json",
-    "Api-User-Agent": "LINGO-Visual-Dictionary/2.0 (educational vocabulary website)",
-    "User-Agent": "Mozilla/5.0 (compatible; LINGO-Visual-Dictionary/2.0; educational vocabulary website)"
+  // Common Turkish first-sense equivalents used to search Commons by concept, not names.
+  const translations={
+    "çalı":"shrub plant","çalı, çalılık":"shrub plant","elma":"apple fruit",
+    "inek":"cow animal","sığır":"cattle cow","musluk":"water tap faucet",
+    "nehir":"river","banka":"bank building finance","yarasa":"bat animal",
+    "gül":"rose flower","kaz":"goose bird","armut":"pear fruit",
+    "ağaç":"tree","kuş":"bird","köpek":"dog","kedi":"cat",
+    "ev":"house building","araba":"car vehicle","kitap":"book"
   };
-  const failures = [];
-
-  async function getJson(url) {
-    const response = await fetch(url, { headers });
-    if (!response.ok) throw new Error(`Provider returned HTTP ${response.status}`);
-    return response.json();
-  }
-
-  function sendImage(url, title, source) {
-    return res.status(200).json({ found: true, url, title, source, query: q });
-  }
-
-  // 1) Exact Wikipedia article summary. This is the most reliable path for
-  // straightforward concrete words such as apple, book, tree and car.
-  try {
-    const summaryUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(q.replace(/\s+/g, "_"))}`;
-    const summary = await getJson(summaryUrl);
-    const imageUrl = summary.thumbnail && summary.thumbnail.source;
-    if (imageUrl) return sendImage(imageUrl, summary.title || q, "Wikipedia REST API");
-    failures.push("Wikipedia summary returned no thumbnail");
-  } catch (error) {
-    failures.push(`Wikipedia summary: ${error.message}`);
-  }
-
-  // 2) Search Wikipedia pages and select a page with a thumbnail.
-  try {
-    const url = new URL("https://en.wikipedia.org/w/api.php");
-    url.search = new URLSearchParams({
-      action: "query", generator: "search", gsrsearch: q,
-      gsrnamespace: "0", gsrlimit: "10", prop: "pageimages",
-      piprop: "thumbnail", pithumbsize: "700", format: "json", origin: "*"
-    }).toString();
-    const data = await getJson(url.toString());
-    const pages = Object.values((data.query && data.query.pages) || {});
-    const withImage = pages.filter(page => page.thumbnail && page.thumbnail.source);
-    const key = q.toLocaleLowerCase("en-US");
-    const best = withImage.find(page => String(page.title || "").toLocaleLowerCase("en-US") === key)
-      || withImage.find(page => String(page.title || "").toLocaleLowerCase("en-US").startsWith(key))
-      || withImage[0];
-    if (best) return sendImage(best.thumbnail.source, best.title, "Wikipedia Search API");
-    failures.push(`Wikipedia search returned ${pages.length} pages, ${withImage.length} with images`);
-  } catch (error) {
-    failures.push(`Wikipedia search: ${error.message}`);
-  }
-
-  // 3) Wikimedia Commons fallback, restricted to actual raster image files.
-  try {
-    const searchUrl = new URL("https://commons.wikimedia.org/w/api.php");
-    searchUrl.search = new URLSearchParams({
-      action: "query", list: "search", srsearch: q,
-      srnamespace: "6", srlimit: "15", format: "json"
-    }).toString();
-    const searchData = await getJson(searchUrl.toString());
-    const titles = ((searchData.query && searchData.query.search) || []).map(item => item.title).filter(Boolean);
-    if (titles.length) {
-      const infoUrl = new URL("https://commons.wikimedia.org/w/api.php");
-      infoUrl.search = new URLSearchParams({
-        action: "query", titles: titles.join("|"), prop: "imageinfo",
-        iiprop: "url|mime", iiurlwidth: "700", format: "json"
-      }).toString();
-      const infoData = await getJson(infoUrl.toString());
-      const pages = Object.values((infoData.query && infoData.query.pages) || {});
-      const candidate = pages.find(page => {
-        const info = page.imageinfo && page.imageinfo[0];
-        return info && /^image\/(jpeg|png|webp|gif)$/i.test(info.mime || "") && (info.thumburl || info.url);
+  const key=meaning.toLocaleLowerCase("tr-TR").split(/[;,]/)[0].trim();
+  const concept=translations[key]||meaning||q;
+  const headers={"Accept":"application/json","User-Agent":"LINGO-Visual-Dictionary/2.0 (educational vocabulary website)"};
+  async function getJson(url){const r=await fetch(url,{headers});if(!r.ok)throw new Error("Provider "+r.status);return r.json();}
+  try{
+    // Search Commons with the first Turkish meaning translated to a visual concept.
+    const search=new URL("https://commons.wikimedia.org/w/api.php");
+    search.search=new URLSearchParams({action:"query",list:"search",srsearch:concept,srnamespace:"6",srlimit:"20",format:"json",origin:"*"}).toString();
+    const data=await getJson(search.toString());
+    const titles=(data.query?.search||[]).map(x=>x.title).filter(Boolean);
+    if(titles.length){
+      const info=new URL("https://commons.wikimedia.org/w/api.php");
+      info.search=new URLSearchParams({action:"query",titles:titles.join("|"),prop:"imageinfo",iiprop:"url|mime",iiurlwidth:"500",format:"json",origin:"*"}).toString();
+      const details=await getJson(info.toString());
+      const pages=Object.values(details.query?.pages||{});
+      const usable=pages.filter(p=>{
+        const i=p.imageinfo?.[0], title=String(p.title||"").toLowerCase();
+        if(!i||!/^image\/(jpeg|png|webp)$/i.test(i.mime||""))return false;
+        if(/portrait|politician|president|person|headshot|official portrait|george.?bush/i.test(title))return false;
+        return true;
       });
-      if (candidate) {
-        const info = candidate.imageinfo[0];
-        return sendImage(info.thumburl || info.url, candidate.title, "Wikimedia Commons");
+      if(usable.length){
+        const best=usable[0],i=best.imageinfo[0];
+        return res.status(200).json({found:true,url:i.thumburl||i.url,title:best.title,source:"Wikimedia Commons",concept});
       }
     }
-    failures.push(`Wikimedia Commons returned ${titles.length} file candidates`);
-  } catch (error) {
-    failures.push(`Wikimedia Commons: ${error.message}`);
+    // Conservative fallback: only use Wikipedia when meaning is absent or the article title
+    // clearly describes the requested concept. Otherwise return no image instead of a namesake.
+    if(!meaning){
+      const wiki=new URL("https://en.wikipedia.org/w/api.php");
+      wiki.search=new URLSearchParams({action:"query",generator:"search",gsrsearch:q,gsrnamespace:"0",gsrlimit:"8",prop:"pageimages",piprop:"thumbnail",pithumbsize:"500",format:"json",origin:"*"}).toString();
+      const wd=await getJson(wiki.toString());
+      const pages=Object.values(wd.query?.pages||{}).filter(p=>p.thumbnail?.source);
+      const best=pages.find(p=>String(p.title||"").toLowerCase()===q.toLowerCase()&&!/disambiguation/i.test(p.title||""));
+      if(best)return res.status(200).json({found:true,url:best.thumbnail.source,title:best.title,source:"Wikipedia"});
+    }
+    return res.status(200).json({found:false,query:q,meaning,concept,reason:"No sufficiently relevant concept image found"});
+  }catch(error){
+    console.error("LINGO meaning image lookup:",error);
+    return res.status(200).json({found:false,query:q,meaning,error:error.message});
   }
-
-  // Return diagnostics so the actual provider failure is visible during testing.
-  return res.status(200).json({ found: false, query: q, diagnostics: failures });
 };
