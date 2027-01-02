@@ -44,9 +44,9 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;ma
 .meaning-content{display:flex;align-items:flex-start;gap:10px}
 .meaning-copy{flex:1;min-width:0}
 .meaning-text{font-size:16px;font-weight:700;color:#29264f}
-.meaning-image-wrap{display:none;flex:0 0 350px;width:350px;max-width:40%;aspect-ratio:1/1;overflow:hidden;border-radius:11px;background:#fff;border:1px solid #e5e1fa}
+.meaning-image-wrap{display:block;flex:0 0 350px;width:350px;max-width:40%;aspect-ratio:1/1;overflow:hidden;border-radius:11px;background:#fff;border:1px solid #e5e1fa}
 .meaning-image-wrap.loaded{display:block}
-.meaning-image{display:block;width:100%;height:100%;object-fit:cover}
+.meaning-image{display:block;width:100%;height:100%;object-fit:cover;visibility:hidden}.meaning-image-wrap.loaded .meaning-image{visibility:visible}
 .meaning-list{margin:0;padding-left:25px;display:grid;gap:7px}
 .meaning-list li{padding-left:5px;line-height:1.55}
 .meaning-list li::marker{color:var(--purple);font-weight:850}
@@ -197,29 +197,35 @@ async function loadMeaningImage(searchTerm){
   wrap.classList.remove("loaded");
   img.removeAttribute("src");
 
-  const showImage=(url)=>{
-    if(requestId!==lingoImageRequest||!url)return false;
-    img.onload=()=>{if(requestId===lingoImageRequest)wrap.classList.add("loaded")};
-    img.onerror=()=>{if(requestId===lingoImageRequest)wrap.classList.remove("loaded")};
+  const showImage=(url)=>new Promise(resolve=>{
+    if(requestId!==lingoImageRequest||!url){resolve(false);return;}
+    let settled=false;
+    const finish=ok=>{
+      if(settled)return;
+      settled=true;
+      if(requestId===lingoImageRequest&&ok)wrap.classList.add("loaded");
+      resolve(!!ok);
+    };
+    img.onload=()=>finish(img.naturalWidth>0);
+    img.onerror=()=>finish(false);
     img.src=url;
-    return true;
-  };
+    // Cached images can already be complete before the load handler is observed.
+    if(img.complete)finish(img.naturalWidth>0);
+    setTimeout(()=>finish(false),10000);
+  });
 
   try{
-    // First try the site's serverless endpoint.
     const response=await fetch(`/api/image?q=${encodeURIComponent(searchTerm)}`,{
-      headers:{Accept:"application/json"},
-      cache:"no-store"
+      headers:{Accept:"application/json"},cache:"no-store"
     });
     if(response.ok){
       const data=await response.json();
-      if(data&&data.url&&showImage(data.url))return;
+      if(data&&data.url&&await showImage(data.url))return;
     }
   }catch(error){
     console.warn("LINGO server image endpoint unavailable; trying Wikipedia directly.",error);
   }
 
-  // Browser-side fallback: this still works if /api/image was not deployed.
   try{
     const endpoint=new URL("https://en.wikipedia.org/w/api.php");
     endpoint.search=new URLSearchParams({
@@ -236,7 +242,7 @@ async function loadMeaningImage(searchTerm){
     const best=withImage.find(page=>String(page.title||"").toLowerCase()===key)
       ||withImage.find(page=>String(page.title||"").toLowerCase().startsWith(key))
       ||withImage[0];
-    if(best)showImage(best.thumbnail.source);
+    if(best)await showImage(best.thumbnail.source);
   }catch(error){
     console.warn("LINGO image lookup failed:",error);
   }
