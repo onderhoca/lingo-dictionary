@@ -194,18 +194,52 @@ async function loadMeaningImage(searchTerm){
   const requestId=++lingoImageRequest;
   const wrap=$("meaningImageWrap"), img=$("meaningImage");
   if(!wrap||!img||!searchTerm)return;
-  // Clear the previous result immediately so an old image is never shown for a new word.
   wrap.classList.remove("loaded");
   img.removeAttribute("src");
-  img.onload=()=>{if(requestId===lingoImageRequest)wrap.classList.add("loaded")};
-  img.onerror=()=>{if(requestId===lingoImageRequest)wrap.classList.remove("loaded")};
+
+  const showImage=(url)=>{
+    if(requestId!==lingoImageRequest||!url)return false;
+    img.onload=()=>{if(requestId===lingoImageRequest)wrap.classList.add("loaded")};
+    img.onerror=()=>{if(requestId===lingoImageRequest)wrap.classList.remove("loaded")};
+    img.src=url;
+    return true;
+  };
+
   try{
-    const response=await fetch(`/api/image?q=${encodeURIComponent(searchTerm)}`,{headers:{Accept:"application/json"}});
-    if(!response.ok) return;
-    const data=await response.json();
-    if(requestId!==lingoImageRequest||!data.url)return;
-    img.src=data.url;
-  }catch(error){console.warn("LINGO image lookup unavailable:",error)}
+    // First try the site's serverless endpoint.
+    const response=await fetch(`/api/image?q=${encodeURIComponent(searchTerm)}`,{
+      headers:{Accept:"application/json"},
+      cache:"no-store"
+    });
+    if(response.ok){
+      const data=await response.json();
+      if(data&&data.url&&showImage(data.url))return;
+    }
+  }catch(error){
+    console.warn("LINGO server image endpoint unavailable; trying Wikipedia directly.",error);
+  }
+
+  // Browser-side fallback: this still works if /api/image was not deployed.
+  try{
+    const endpoint=new URL("https://en.wikipedia.org/w/api.php");
+    endpoint.search=new URLSearchParams({
+      action:"query",generator:"search",gsrsearch:String(searchTerm),
+      gsrnamespace:"0",gsrlimit:"8",prop:"pageimages",
+      piprop:"thumbnail",pithumbsize:"700",format:"json",origin:"*"
+    }).toString();
+    const fallback=await fetch(endpoint.toString(),{headers:{Accept:"application/json"}});
+    if(!fallback.ok)throw new Error(`Wikipedia returned ${fallback.status}`);
+    const payload=await fallback.json();
+    const pages=Object.values((payload.query&&payload.query.pages)||{});
+    const withImage=pages.filter(page=>page.thumbnail&&page.thumbnail.source);
+    const key=String(searchTerm).toLowerCase();
+    const best=withImage.find(page=>String(page.title||"").toLowerCase()===key)
+      ||withImage.find(page=>String(page.title||"").toLowerCase().startsWith(key))
+      ||withImage[0];
+    if(best)showImage(best.thumbnail.source);
+  }catch(error){
+    console.warn("LINGO image lookup failed:",error);
+  }
 }
 
 function renderResult(entry,query){

@@ -2,6 +2,9 @@
   "functions": {
     "api/dictionary.js": {
       "includeFiles": "lingo_dictionary_core.json"
+    },
+    "api/image.js": {
+      "maxDuration": 10
     }
   }
 }
