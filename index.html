@@ -194,13 +194,16 @@ async function loadMeaningImage(searchTerm){
   const requestId=++lingoImageRequest;
   const wrap=$("meaningImageWrap"), img=$("meaningImage");
   if(!wrap||!img||!searchTerm)return;
+  // Clear the previous result immediately so an old image is never shown for a new word.
+  wrap.classList.remove("loaded");
+  img.removeAttribute("src");
+  img.onload=()=>{if(requestId===lingoImageRequest)wrap.classList.add("loaded")};
+  img.onerror=()=>{if(requestId===lingoImageRequest)wrap.classList.remove("loaded")};
   try{
     const response=await fetch(`/api/image?q=${encodeURIComponent(searchTerm)}`,{headers:{Accept:"application/json"}});
     if(!response.ok) return;
     const data=await response.json();
     if(requestId!==lingoImageRequest||!data.url)return;
-    img.onload=()=>{if(requestId===lingoImageRequest)wrap.classList.add("loaded")};
-    img.onerror=()=>wrap.classList.remove("loaded");
     img.src=data.url;
   }catch(error){console.warn("LINGO image lookup unavailable:",error)}
 }
