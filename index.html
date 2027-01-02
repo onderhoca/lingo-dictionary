@@ -191,7 +191,7 @@ function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("sh
 
 let lingoImageRequest=0;
 let currentMeaningImageUrl="";
-async function loadMeaningImage(searchTerm){
+async function loadMeaningImage(searchTerm,firstMeaning=""){
   currentMeaningImageUrl="";
   const requestId=++lingoImageRequest;
   const wrap=$("meaningImageWrap"), img=$("meaningImage");
@@ -220,7 +220,7 @@ async function loadMeaningImage(searchTerm){
   });
 
   try{
-    const response=await fetch(`/api/image?q=${encodeURIComponent(searchTerm)}`,{
+    const response=await fetch(`/api/image?q=${encodeURIComponent(searchTerm)}&meaning=${encodeURIComponent(firstMeaning)}`,{
       headers:{Accept:"application/json"},cache:"no-store"
     });
     if(response.ok){
@@ -231,26 +231,8 @@ async function loadMeaningImage(searchTerm){
     console.warn("LINGO server image endpoint unavailable; trying Wikipedia directly.",error);
   }
 
-  try{
-    const endpoint=new URL("https://en.wikipedia.org/w/api.php");
-    endpoint.search=new URLSearchParams({
-      action:"query",generator:"search",gsrsearch:String(searchTerm),
-      gsrnamespace:"0",gsrlimit:"8",prop:"pageimages",
-      piprop:"thumbnail",pithumbsize:"700",format:"json",origin:"*"
-    }).toString();
-    const fallback=await fetch(endpoint.toString(),{headers:{Accept:"application/json"}});
-    if(!fallback.ok)throw new Error(`Wikipedia returned ${fallback.status}`);
-    const payload=await fallback.json();
-    const pages=Object.values((payload.query&&payload.query.pages)||{});
-    const withImage=pages.filter(page=>page.thumbnail&&page.thumbnail.source);
-    const key=String(searchTerm).toLowerCase();
-    const best=withImage.find(page=>String(page.title||"").toLowerCase()===key)
-      ||withImage.find(page=>String(page.title||"").toLowerCase().startsWith(key))
-      ||withImage[0];
-    if(best)await showImage(best.thumbnail.source);
-  }catch(error){
-    console.warn("LINGO image lookup failed:",error);
-  }
+  // No client-side keyword fallback: it can return a namesake instead of the first meaning.
+  // The API deliberately leaves the image area empty when no suitable concept image is found.
 }
 
 function renderResult(entry,query){
@@ -310,8 +292,8 @@ ${examples.length?`<div class="examples-section"><div class="section-title">✎ 
 
 <button id="addWord" class="search-btn" style="margin-top:16px;padding:12px 17px;border-radius:11px">${getBook().some(x=>String(x.word||"").toLowerCase()===String(entry.word||"").toLowerCase())?"✓ DEFTERİMDE":"＋ Kelime Defterime Ekle"}</button>`;
 $("result").classList.add("show");$("empty").classList.remove("show");
-const imageTerm=entry.direction==="tr-en"?(Array.isArray(entry.meaning)?entry.meaning[0]:entry.meaning):entry.word;
-loadMeaningImage(String(imageTerm||entry.word||query).split(/[;,]/)[0].trim());
+const firstMeaning=Array.isArray(entry.meaning)?entry.meaning[0]:entry.meaning;
+loadMeaningImage(entry.word, String(firstMeaning||"").split(/[;,]/)[0].trim());
 $("addWord").addEventListener("click",()=>addToBook(entry));
 }
 
